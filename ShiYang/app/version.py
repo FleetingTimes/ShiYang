@@ -6,7 +6,7 @@
 from pathlib import Path
 
 APP_NAME = "ShiYang"
-APP_VERSION = "2.0.25"
+APP_VERSION = "2.0.26"
 APP_AUTHOR = "LinAA"
 APP_BUILD_DATE = "2026-12-31"
 APP_PUBLISHER = APP_AUTHOR

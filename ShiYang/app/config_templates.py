@@ -509,6 +509,10 @@ def resolve_template(name: str, profile: str = "") -> Path:
                 config.templates_root() / grp / profile,
                 config.resource_dir() / "templates" / grp / profile,
             ]
+        else:
+            # 无分组目录（全局 _global）：识别图直接放在 templates_root()/<目录名> 下，
+            # 与 profile_template_dir() 的写入位置保持一致；否则打包后只会查只读内置目录而“缺图”。
+            folders += [config.templates_root() / profile]
         folders += [
             config.resource_dir() / "templates" / profile,
         ]
@@ -523,8 +527,12 @@ def resolve_template(name: str, profile: str = "") -> Path:
         target = folder / candidate.name
         if target.is_file():
             return target
-    hint = (f"assets/templates/{grp}/{profile}" if grp
-            else (f"assets/templates/{profile}" if profile else "assets/templates"))
+    if grp:
+        hint = f"assets/templates/{grp}/{profile}"
+    elif profile:
+        hint = str(config.templates_root() / profile)
+    else:
+        hint = "assets/templates"
     raise FileNotFoundError(f"找不到模板图 '{name}'，请放到 {hint} 目录或通过界面截图/选择")
 
 from . import config  # noqa: E402  （置于末尾，避免与 config.py 循环导入）

@@ -51,6 +51,6 @@ if exist file_version.txt del /q file_version.txt
 
 echo.
 echo 构建完成：dist\ShiYang\ 整个文件夹即为便携目录版。
-echo 各脚本识别图存放在 %%APPDATA%%\ShiYang\templates\分组名\脚本名\（更新程序不再影响图片），
-echo 首次启动会自动无损并入旧便携目录 assets\templates 中的识别图。
+echo 各脚本识别图存放在 %%APPDATA%%\ShiYang\templates\分组名\脚本名\（全局识别图在 templates\_global\），
+echo 更新程序不会影响用户识别图。
 pause
