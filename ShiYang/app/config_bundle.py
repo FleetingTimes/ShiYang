@@ -5,7 +5,6 @@
 """
 import hashlib
 import json
-import os
 import zipfile
 from datetime import datetime
 from pathlib import Path, PurePosixPath
@@ -81,8 +80,7 @@ def _bundle_nav_summary(nav: dict, names: list[str]) -> dict:
 def export_config_bundle(dest: Path, profile_names=None, include_global: bool = True) -> dict:
     """导出 zip 配置包：脚本参数 + 导航归属 + 识别图 + 可选全局检测
 
-    不含窗口绑定与壁纸等本机信息；同一脚本在新旧目录存在同名不同内容的识别图时，
-    按哈希比对后以 _legacy 后缀一并保留，避免静默丢图。
+    不含窗口绑定与壁纸等本机信息。
     """
     dest = Path(dest)
     profiles = config.load_profiles()
@@ -106,23 +104,7 @@ def export_config_bundle(dest: Path, profile_names=None, include_global: bool = 
         for name in names:
             grp = config.template_group_for(name, nav=nav)
             primary = config.profile_template_dir(name, nav=nav, group=grp)
-            legacy = config.legacy_profile_template_dir(name)
             images = {item.name: item for item in config._iter_template_images(primary)}
-            primary_hashes = {fn: config._file_sha256(item) for fn, item in images.items()}
-            for item in config._iter_template_images(legacy):
-                fn = item.name
-                if fn not in images:
-                    images[fn] = item
-                    continue
-                if config._file_sha256(item) == primary_hashes.get(fn):
-                    continue
-                stem, ext = os.path.splitext(fn)
-                alias = f"{stem}_legacy{ext}"
-                i = 2
-                while alias in images:
-                    alias = f"{stem}_legacy{i}{ext}"
-                    i += 1
-                images[alias] = item
             arc_prefix = f"templates/{grp}/{name}" if grp else f"templates/{name}"
             for filename, item in sorted(images.items()):
                 zf.write(item, f"{arc_prefix}/{filename}")

@@ -21,8 +21,8 @@ from app import (  # noqa: E402
 from app.ui import MainWindow  # noqa: E402
 
 try:
-    from _legacy_fixture import write_legacy_profiles  # noqa: E402
-    write_legacy_profiles(Path(os.environ["APPDATA"]) / config.APP_NAME / "profiles.json")
+    from _seed_fixture import write_seed_profiles  # noqa: E402
+    write_seed_profiles(Path(os.environ["APPDATA"]) / config.APP_NAME / "profiles.json")
     # 1. 全局急停默认键与设置入口
     assert emergency_stop.DEFAULT_STOP_KEY == "f12"
     assert emergency_stop.input_sim.parse_key_combo("f12")[1] == 0x7B

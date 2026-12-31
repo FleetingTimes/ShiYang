@@ -321,7 +321,7 @@ class _StepStrip(QWidget):
 
 
 def nav_target_options(nav: dict) -> list[tuple[str, str]]:
-    """所有可放置位置：仅分组（data 为分组名，兼容旧 daily / child:xxx 写法）"""
+    """所有可放置位置：仅分组（data 为分组名）"""
     return [(group, group) for group in config.nav_groups(nav)]
 
 
@@ -339,10 +339,7 @@ class CloneProfileDialog(QDialog):
         self.combo_group = QComboBox()
         for label, data in (options if options is not None else nav_target_options({})):
             self.combo_group.addItem(label, data)
-        raw = str(default_group or "")
-        default = "日常" if raw in ("daily", "top") else (
-            raw[6:] if raw.startswith("child:") else raw
-        )
+        default = str(default_group or "")
         idx = self.combo_group.findData(default)
         if idx >= 0:
             self.combo_group.setCurrentIndex(idx)

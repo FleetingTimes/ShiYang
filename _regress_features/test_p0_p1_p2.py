@@ -1,4 +1,4 @@
-"""P0 数据安全（原子写/备份/恢复/导入事务/nav 归属）+ P1 同名图去重 + P2 导航拆分"""
+"""P0 数据安全（原子写/备份/恢复/导入事务/nav 归属）+ P1 模板路径 + P2 导航拆分"""
 import json
 import os
 import shutil
@@ -25,8 +25,8 @@ from app import config, nav_pane, ui  # noqa: E402
 APP_ROOT = TMP / "app_root"
 APP_ROOT.mkdir(parents=True, exist_ok=True)
 config.app_dir = lambda: APP_ROOT
-from _legacy_fixture import write_legacy_profiles  # noqa: E402
-write_legacy_profiles(APP_ROOT / "profiles.json")  # 旧版默认脚本/分组夹具
+from _seed_fixture import write_seed_profiles  # noqa: E402
+write_seed_profiles(APP_ROOT / "profiles.json")  # 基础分组/脚本夹具
 TEMPLATES = APP_ROOT / "assets" / "templates"
 
 
@@ -81,7 +81,7 @@ assert not list(config.backup_dir().glob("*.tmp"))
 print("[PASS] 原子写、自动备份、损坏恢复与主动重置不复活")
 
 
-# --- 2. P0-3 导出导航归属 + P1-5 同名图哈希去重 ---
+# --- 2. P0-3 导出导航归属 + P1-5 识别图按两级路径导出 ---
 reset_state()
 nav = {"groups": ["日常", "扩展本"], "children": {"日常": [], "扩展本": ["扩展A"]}, "expanded": {}}
 cfg_a = config.new_profile()
@@ -89,13 +89,9 @@ cfg_a["rules"][0]["name"] = "步骤A"
 config.save_profiles({"扩展A": cfg_a})
 config.save_nav(nav)
 primary = config.profile_template_dir("扩展A", nav=config.load_nav())
-legacy = config.legacy_profile_template_dir("扩展A")
 primary.mkdir(parents=True, exist_ok=True)
-legacy.mkdir(parents=True, exist_ok=True)
 (primary / "x.png").write_bytes(b"new-x")
 (primary / "same.png").write_bytes(b"same")
-(legacy / "x.png").write_bytes(b"old-x")
-(legacy / "same.png").write_bytes(b"same")
 
 bundle = TMP / "nav_bundle.zip"
 manifest = config.export_config_bundle(bundle, ["扩展A"], include_global=False)
@@ -103,23 +99,21 @@ assert manifest["nav"] == {"groups": ["扩展本"], "children": {"扩展本": ["
 with zipfile.ZipFile(bundle) as zf:
     names = set(zf.namelist())
     base = "templates/扩展本/扩展A"
-    assert {f"{base}/x.png", f"{base}/x_legacy.png", f"{base}/same.png"} <= names, names
-    assert not any(n.endswith("same_legacy.png") for n in names)
+    assert {f"{base}/x.png", f"{base}/same.png"} <= names, names
     assert zf.read(f"{base}/x.png") == b"new-x"
-    assert zf.read(f"{base}/x_legacy.png") == b"old-x"
-print("[PASS] 导出包带导航归属，同名不同内容识别图按哈希保留别名")
+print("[PASS] 导出包带导航归属，识别图按两级路径完整导出")
 
 
 # --- 3. P0-3：换机导入按包内分组恢复导航与识别图 ---
 reset_state()
 assert "扩展本" not in config.nav_groups(config.load_nav())
 res = config.import_config_bundle(bundle)
-assert res["profiles"] == ["扩展A"] and res["templates"] == 3, res
+assert res["profiles"] == ["扩展A"] and res["templates"] == 2, res
 nav2 = config.load_nav()
 assert "扩展本" in config.nav_groups(nav2) and nav2["children"]["扩展本"] == ["扩展A"]
 folder = config.profile_template_dir("扩展A", nav=nav2)
 assert (folder / "x.png").read_bytes() == b"new-x"
-assert (folder / "x_legacy.png").read_bytes() == b"old-x"
+assert (folder / "same.png").read_bytes() == b"same"
 print("[PASS] 导入按包内导航恢复分组归属与识别图")
 
 

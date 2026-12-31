@@ -24,8 +24,8 @@ from app import config, detector, worker
 APP_ROOT = TMP / "app_root"
 APP_ROOT.mkdir(parents=True, exist_ok=True)
 config.app_dir = lambda: APP_ROOT  # 隔离运行根目录，避免启动迁移触及项目/成品模板
-from _legacy_fixture import write_legacy_profiles  # noqa: E402
-write_legacy_profiles(APP_ROOT / "profiles.json")  # 旧版默认脚本/分组夹具
+from _seed_fixture import write_seed_profiles  # noqa: E402
+write_seed_profiles(APP_ROOT / "profiles.json")  # 基础分组/脚本夹具
 
 # --- 合成模板：画面中的目标与两张模板相似度均在 0.80~0.95 之间 ---
 rng = np.random.default_rng(20261229)

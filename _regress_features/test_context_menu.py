@@ -26,8 +26,8 @@ from app.ui import MainWindow, _NavItemButton  # noqa: E402
 APP_ROOT = TMP / "app_root"
 APP_ROOT.mkdir(parents=True, exist_ok=True)
 config.app_dir = lambda: APP_ROOT
-from _legacy_fixture import write_legacy_profiles  # noqa: E402
-write_legacy_profiles(APP_ROOT / "profiles.json")  # 旧版默认脚本/分组夹具
+from _seed_fixture import write_seed_profiles  # noqa: E402
+write_seed_profiles(APP_ROOT / "profiles.json")  # 基础分组/脚本夹具
 
 main = MainWindow()
 main.show()

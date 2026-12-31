@@ -40,11 +40,6 @@ class MainWindow(NavPaneMixin, QMainWindow):
         self.setWindowTitle(APP_TITLE)
         self.setFixedSize(860, 520)
         self.setStyleSheet(COMPACT_QSS)
-        self.migrated_files = config.migrate_legacy_config()
-        # 先把旧便携程序目录里的识别图无损并入用户目录，再执行后续目录整理
-        self.migrated_user_templates = config.migrate_templates_to_user_dir()
-        self.migrated_scripts = config.migrate_legacy_top_scripts(once=True)
-        self.migrated_templates = config.migrate_grouped_templates(once=False)
         self.reconciled_orphans = config.reconcile_orphan_templates()
         config.ensure_user_profiles_initialized()
         self.global_cfg = config.load_global()
@@ -76,30 +71,11 @@ class MainWindow(NavPaneMixin, QMainWindow):
         self._size_timer = QTimer(self)
         self._size_timer.timeout.connect(self._enforce_window_layout)
         self._size_timer.start(800)
-        if self.migrated_user_templates:
-            self.statusBar().showMessage(
-                f"已将 {len(self.migrated_user_templates)} 张识别图并入用户数据目录（更新程序不再影响图片）"
-            )
-        elif self.reconciled_orphans:
+        if self.reconciled_orphans:
             self.statusBar().showMessage(
                 "已按规则引用整理历史识别图："
                 + "、".join(f"{src} → {dst}" for src, dst, _c in self.reconciled_orphans[:4])
                 + ("…" if len(self.reconciled_orphans) > 4 else "")
-            )
-        elif self.migrated_templates:
-            self.statusBar().showMessage(
-                "已按「分组 / 脚本」整理识别图目录："
-                + "、".join(f"{n} → {g}/{n}" for n, g, _c in self.migrated_templates)
-            )
-        elif self.migrated_scripts:
-            self.statusBar().showMessage(
-                "已将旧版与分组同名的脚本迁移为分组内主脚本："
-                + "、".join(f"{a} → {b}" for a, b, _c in self.migrated_scripts)
-            )
-        elif self.migrated_files:
-            self.statusBar().showMessage(
-                "已从旧目录 %APPDATA%\\GameScreenAssistant 迁移配置："
-                + "、".join(self.migrated_files)
             )
         elif not input_sim.is_admin():
             self.statusBar().showMessage(
@@ -151,7 +127,6 @@ class MainWindow(NavPaneMixin, QMainWindow):
         self.statusBar().addPermanentWidget(status_box)
 
         self._rebuild_nav()
-        self._daily_expanded = bool(self.nav.get("expanded", {}).get("日常", False))
         self.refresh_windows()
 
     def select_page(self, name: str):

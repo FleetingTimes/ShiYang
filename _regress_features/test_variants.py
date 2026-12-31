@@ -21,8 +21,8 @@ from app import config, ui  # noqa: E402
 APP_ROOT = TMP / "app_root"
 APP_ROOT.mkdir(parents=True, exist_ok=True)
 config.app_dir = lambda: APP_ROOT
-from _legacy_fixture import write_legacy_profiles  # noqa: E402
-write_legacy_profiles(APP_ROOT / "profiles.json")  # 旧版默认脚本/分组夹具
+from _seed_fixture import write_seed_profiles  # noqa: E402
+write_seed_profiles(APP_ROOT / "profiles.json")  # 基础分组/脚本夹具
 
 rng = np.random.default_rng(20261229)
 img = rng.integers(20, 235, (16, 16, 3), dtype=np.uint8)
@@ -66,7 +66,7 @@ ui.QMessageBox.warning = staticmethod(lambda *a, **k: None)
 
 main = ui.MainWindow()
 main.show()
-assert main.add_profile("测试副本", "daily")
+assert main.add_profile("测试副本", "日常")
 page = main.pages["测试副本"]
 main.select_page("测试副本")
 app.processEvents()

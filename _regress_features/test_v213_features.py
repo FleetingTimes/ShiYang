@@ -35,7 +35,6 @@ try:
     config.save_profiles(profiles)
     nav = config.load_nav()
     nav["groups"] = ["日常", "扩展"]
-    nav["top"] = ["日常", "扩展", "全局", "设置"]
     nav["children"] = {"日常": ["甲", "乙"], "扩展": ["丙"]}
     nav["expanded"] = {"日常": True, "扩展": True}
     config.save_nav(nav)

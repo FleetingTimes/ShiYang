@@ -30,8 +30,8 @@ with isolated_appdata("shiyang_v225_") as _TMP:
     APP_ROOT = _TMP / "app_root"
     APP_ROOT.mkdir(parents=True, exist_ok=True)
     config.app_dir = lambda: APP_ROOT
-    from _legacy_fixture import write_legacy_profiles  # noqa: E402
-    write_legacy_profiles(APP_ROOT / "profiles.json")
+    from _seed_fixture import write_seed_profiles  # noqa: E402
+    write_seed_profiles(APP_ROOT / "profiles.json")
 
     # --- 1. 主题 QSS 包含完整 QMenu 规则并复用色板 ---
     qs = theme.qss()

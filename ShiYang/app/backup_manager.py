@@ -92,7 +92,7 @@ def _diff_summary(path: Path, stem: str, current: dict | None) -> str:
         def _nav_structure(value):
             if not isinstance(value, dict):
                 return {}
-            return {k: value.get(k) for k in ("groups", "top", "children", "daily")}
+            return {k: value.get(k) for k in ("groups", "children")}
         if _nav_structure(old.get("nav")) != _nav_structure(current.get("nav")):
             parts.append("导航结构有变化")
     else:

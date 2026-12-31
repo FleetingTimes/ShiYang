@@ -23,8 +23,8 @@ SRC_DIR = TMP / "external_pics"
 APP_ROOT.mkdir(parents=True, exist_ok=True)
 SRC_DIR.mkdir(parents=True, exist_ok=True)
 config.app_dir = lambda: APP_ROOT
-from _legacy_fixture import write_legacy_profiles  # noqa: E402
-write_legacy_profiles(APP_ROOT / "profiles.json")  # 旧版默认脚本/分组夹具
+from _seed_fixture import write_seed_profiles  # noqa: E402
+write_seed_profiles(APP_ROOT / "profiles.json")  # 基础分组/脚本夹具
 
 rng = np.random.default_rng(20261228)
 
@@ -61,7 +61,7 @@ ui_common._confirm_overwrite = lambda parent, name: confirm_over
 
 main = ui.MainWindow()
 main.show()
-assert main.add_profile("测试副本", "daily")
+assert main.add_profile("测试副本", "日常")
 tpl_dir = config.profile_template_dir("测试副本")
 page = main.pages["测试副本"]
 main.select_page("测试副本")

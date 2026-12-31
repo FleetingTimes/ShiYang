@@ -294,11 +294,6 @@ class NavPaneMixin:
             self.nav_buttons.pop(key, None)
         self.group_widgets = {}
         expanded_map = self.nav.setdefault("expanded", {})
-        self.nav["daily_expanded"] = bool(expanded_map.get("日常", False))
-        self._daily_expanded = self.nav["daily_expanded"]
-        self.btn_daily = None
-        self.daily_box = None
-        self.daily_layout = None
         groups = config.nav_groups(self.nav)
         current = self.stacked.currentWidget() if hasattr(self, "stacked") else None
         if not groups:
@@ -310,7 +305,6 @@ class NavPaneMixin:
             hint.setContentsMargins(6, 18, 6, 6)
             self.groups_layout.addWidget(hint)
         for group in groups:
-            is_daily = group == "日常"
             children = [n for n in config.nav_children(self.nav, group) if n in self.pages]
             expanded = bool(expanded_map.get(group, False))
             btn = _NavItemButton(
@@ -338,10 +332,6 @@ class NavPaneMixin:
             self.groups_layout.addWidget(child_box)
             child_box.setHidden(not expanded)
             self.group_widgets[group] = (btn, child_box, child_layout)
-            if is_daily:
-                self.btn_daily = btn
-                self.daily_box = child_box
-                self.daily_layout = child_layout
 
         for name, b in self.nav_buttons.items():
             target = (
@@ -350,15 +340,6 @@ class NavPaneMixin:
                 else self.pages.get(name)
             )
             b.setChecked(target is not None and target is current)
-
-    def _rebuild_daily_sidebar(self):
-        self._rebuild_nav()
-
-    def _rebuild_top_nav(self):
-        self._rebuild_nav()
-
-    def _add_top_nav_button(self, name: str):
-        self._rebuild_nav()
 
     # --- 侧栏右键菜单与拖放 ---
     def _show_group_menu(self, group: str, btn, pos: QPoint):
@@ -449,9 +430,8 @@ class NavPaneMixin:
             if not groups:
                 QMessageBox.warning(self, "新增脚本", "请先新增一个分组。")
                 return
-            default = "日常" if "日常" in groups else groups[0]
             target, ok2 = QInputDialog.getItem(
-                self, "新增脚本", "所属分组：", groups, groups.index(default), False
+                self, "新增脚本", "所属分组：", groups, 0, False
             )
             if not ok2:
                 return
@@ -597,9 +577,6 @@ class NavPaneMixin:
         expanded_map = self.nav.setdefault("expanded", {})
         state = not bool(expanded_map.get(group, False))
         expanded_map[group] = state
-        if group == "日常":
-            self.nav["daily_expanded"] = state
-            self._daily_expanded = state
         config.save_nav(self.nav)
         entry = self.group_widgets.get(group)
         if entry:
@@ -607,11 +584,8 @@ class NavPaneMixin:
             btn.setChecked(state)
             child_box.setHidden(not state)
 
-    def toggle_daily(self):
-        self.toggle_group("日常")
-
     def add_profile(self, name: str, group="") -> bool:
-        """新增脚本：group 为分组名（兼容旧 daily / child:xxx 写法）；没有分组时先提示新建"""
+        """新增脚本：group 为分组名；没有分组时先提示新建"""
         groups = config.nav_groups(self.nav)
         if not groups:
             QMessageBox.warning(self, "新增脚本", "请先新增一个分组。")
@@ -640,10 +614,7 @@ class NavPaneMixin:
         self.statusBar().showMessage(f"已新增脚本「{name}」，归属「{parent}」分组")
         return True
 
-    def add_daily_item(self, name: str):
-        self.add_profile(name, "日常")
-
-    def remove_daily_item(self, name: str):
+    def remove_profile_from_group(self, name: str):
         """仅从当前分组移出脚本，保留脚本配置与识别图（识别图移入 _未分组 目录）"""
         kind, parent = config.nav_remove(self.nav, name, prefer_child=True)
         if kind == "":
@@ -827,7 +798,7 @@ class NavPaneMixin:
             return
         kind, parent = config.nav_owner(self.nav, src, prefer_child=True)
         groups = config.nav_groups(self.nav)
-        default = parent if kind == "child" else ("日常" if "日常" in groups else groups[0])
+        default = parent if kind == "child" else groups[0]
         dlg = CloneProfileDialog(src, default, self, options=nav_target_options(self.nav))
         if dlg.exec() != QDialog.DialogCode.Accepted:
             return

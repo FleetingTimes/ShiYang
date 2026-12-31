@@ -1,4 +1,4 @@
-"""同名脚本归属、一次性迁移标记、孤儿图归位/清理与参数方案全命名化回归"""
+"""同名脚本归属、孤儿图归位/清理与参数方案全命名化回归"""
 import json
 import os
 import sys
@@ -31,7 +31,7 @@ user_dir.mkdir(parents=True, exist_ok=True)
 nav = {
     "groups": ["日常", "巡检"],
     "children": {"日常": ["示例1"], "巡检": ["巡检"]},
-    "expanded": {}, "daily": ["示例1"], "top": ["巡检"], "daily_expanded": False,
+    "expanded": {},
 }
 profiles = {
     "示例1": config.new_profile(),
@@ -52,36 +52,7 @@ assert config.profile_template_dir("巡检", nav=nav) == BASE / "巡检" / "巡�
 assert config.resolve_template("检查.png", "巡检").read_bytes() == b"child-img"
 print("[PASS] 分组与脚本同名时按子项归属，识别图不落入 _未分组")
 
-# --- 2. 一次性迁移标记：旧主脚本不会在配置重置后复活 ---
-config.reset_migration_state()
-assert config.migration_done("legacy_top_scripts") is False
-old_profiles = {
-    "示例1": config.new_profile(),
-    "扩展": config.normalize_profile({
-        "rules": [config._merge_rule({"name": "旧步", "templates": ["旧图.png"]})]
-    }),
-}
-old_nav = {
-    "groups": ["日常", "扩展"],
-    "children": {"日常": ["示例1"]},
-    "expanded": {}, "daily": ["示例1"], "top": ["扩展"], "daily_expanded": False,
-}
-(user_dir / "profiles.json").write_text(
-    json.dumps({"profiles": old_profiles, "nav": old_nav}, ensure_ascii=False), encoding="utf-8"
-)
-migrated = config.migrate_legacy_top_scripts(once=True)
-assert {a: b for a, b, _c in migrated} == {"扩展": "扩展（主脚本）"}, migrated
-assert config.migration_done("legacy_top_scripts") is True
-assert config.migrate_legacy_top_scripts(once=True) == []
-# 模拟配置被重置回旧格式：标记仍在，旧主脚本不得复活
-(user_dir / "profiles.json").write_text(
-    json.dumps({"profiles": old_profiles, "nav": old_nav}, ensure_ascii=False), encoding="utf-8"
-)
-assert config.migrate_legacy_top_scripts(once=True) == []
-assert "扩展（主脚本）" not in config.load_profiles()
-print("[PASS] 旧主脚本迁移带永久标记，配置重置也不会复活")
-
-# --- 3. 孤儿识别图按引用归位；无引用图不被误搬 ---
+# --- 2. 孤儿识别图按引用归位；无引用图不被误搬 ---
 profiles = {
     "巡检（全量）": config.normalize_profile({
         "rules": [config._merge_rule({"name": "识别", "templates": ["目标1.png", "完成.png"]})]
@@ -94,7 +65,7 @@ profiles = {
 nav = {
     "groups": ["日常", "巡检", "扩展"],
     "children": {"日常": ["示例1"], "巡检": ["巡检（全量）"], "扩展": ["扩展（每周）"]},
-    "expanded": {}, "daily": ["示例1"], "top": ["巡检", "扩展"], "daily_expanded": False,
+    "expanded": {},
 }
 (user_dir / "profiles.json").write_text(
     json.dumps({"profiles": profiles, "nav": nav}, ensure_ascii=False), encoding="utf-8"
@@ -128,7 +99,7 @@ assert config.find_unused_template_images() == []
 assert (BASE / "_global" / "弹窗.png").read_bytes() == b"global"
 print("[PASS] 未引用识别图可一键清理，全局检测图不受影响")
 
-# --- 4. 删除脚本清理所有历史目录 ---
+# --- 3. 删除脚本清理所有目录 ---
 extra = BASE / "旧分组" / "巡检（全量）"
 extra.mkdir(parents=True, exist_ok=True)
 (extra / "目标1.png").write_bytes(b"op1")
@@ -139,7 +110,7 @@ assert ok and removed >= 2
 assert not extra.exists() and not (BASE / "巡检" / "巡检（全量）").exists()
 print("[PASS] 删除脚本同时清理当前与历史目录中的识别图")
 
-# --- 5. 参数方案全命名化 ---
+# --- 4. 参数方案全命名化 ---
 norm = config.normalize_profile({"interval_ms": 250, "rules": []})
 assert norm["active_variant"] == config.DEFAULT_VARIANT_NAME
 assert list(norm["variants"]) == [config.DEFAULT_VARIANT_NAME]
@@ -175,7 +146,7 @@ assert changed == 1 and caller["rules"][0]["action"]["run_variant"] == "示例1�
 main.close()
 print("[PASS] 默认方案升级为可改名真实方案，且跨脚本引用同步")
 
-# --- 6. 勾选框中性配色 ---
+# --- 5. 勾选框中性配色 ---
 qss = theme.qss()
 assert theme.PALETTE["checkbox_on"] == "#475569"
 assert "QCheckBox::indicator:checked { background: #475569;" in qss

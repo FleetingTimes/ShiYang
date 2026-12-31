@@ -1,4 +1,4 @@
-"""配置增量写盘与识别图无损迁移回归（全隔离临时目录）"""
+"""配置增量写盘与识别图无损归位回归（全隔离临时目录）"""
 import json
 import os
 import shutil
@@ -16,6 +16,7 @@ os.environ["APPDATA"] = str(TMP / "appdata")
 from PyQt6.QtWidgets import QApplication  # noqa: E402
 from app import config  # noqa: E402
 from app.ui import MainWindow  # noqa: E402
+from _seed_fixture import SEED_PROFILE_NAMES  # noqa: E402
 
 APP_ROOT = TMP / "app_root"
 config.app_dir = lambda: APP_ROOT
@@ -31,10 +32,10 @@ class TestDataSafety(unittest.TestCase):
         (TMP / "appdata").mkdir(parents=True, exist_ok=True)
         (APP_ROOT / "profiles.json").write_text(
             json.dumps({
-                "profiles": {n: config.new_profile() for n in config.DEFAULT_SCRIPT_NAMES},
+                "profiles": {n: config.new_profile() for n in SEED_PROFILE_NAMES},
                 "nav": {
                     "groups": ["日常"],
-                    "children": {"日常": list(config.DEFAULT_SCRIPT_NAMES)},
+                    "children": {"日常": list(SEED_PROFILE_NAMES)},
                     "expanded": {},
                 },
             }, ensure_ascii=False),
@@ -62,21 +63,6 @@ class TestDataSafety(unittest.TestCase):
         self.assertTrue(archived, "删除脚本前应归档识别图")
         self.assertEqual(archived[0].read_bytes(), b"img")
         w.close()
-
-    def test_migrate_templates_from_program_dir_keeps_conflicts(self):
-        from unittest.mock import patch
-        legacy = config.legacy_templates_root() / "日常" / "示例1"
-        legacy.mkdir(parents=True, exist_ok=True)
-        (legacy / "x.png").write_bytes(b"new-content")
-        target = Path(os.environ["APPDATA"]) / "ShiYang" / "templates" / "日常" / "示例1"
-        target.mkdir(parents=True, exist_ok=True)
-        (target / "x.png").write_bytes(b"old-content")
-        with patch.object(config.sys, "frozen", True, create=True):
-            moved = config.migrate_templates_to_user_dir()
-            self.assertIn(str(Path("日常") / "示例1" / "x.png"), moved)
-            self.assertEqual((target / "x.png").read_bytes(), b"old-content")
-            self.assertEqual((target / "x_旧1.png").read_bytes(), b"new-content")
-            self.assertEqual(config.migrate_templates_to_user_dir(), [])
 
     def test_reconcile_conflict_keeps_both_contents(self):
         w = MainWindow()

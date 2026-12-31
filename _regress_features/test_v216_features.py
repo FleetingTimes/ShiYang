@@ -2,7 +2,7 @@
 
 1. 全新用户首次启动：没有任何脚本与分组，侧栏只有全局与设置，并显示空态引导；
 2. 「日常」可作为普通分组自由改名、删除，改名后重启不复活；
-3. 旧版扁平导航（daily/top）仍能兼容迁移，保存后不再强制生成「日常」；
+3. 旧版残留的 daily/top 镜像字段读取时忽略，保存后自动清除且不生成内置「日常」；
 4. 空态下导入配置包：按包内导航恢复分组；包内无导航时自动归档到「导入脚本」；
 5. 全局检测允许保存 0 条规则并往返持久化。
 """
@@ -45,7 +45,7 @@ config.app_dir = lambda: APP_ROOT
 # --- 1. 首启空态 ---
 assert config.load_profiles() == {}, config.load_profiles()
 nav = config.load_nav()
-assert nav["groups"] == [] and nav["children"] == {} and nav["daily"] == [] and nav["top"] == []
+assert nav == {"groups": [], "children": {}, "expanded": {}}
 assert config.load_global_detect()["rules"] == []
 
 main = ui.MainWindow()
@@ -75,11 +75,11 @@ assert config.nav_children(main.nav, "新分组名") == ["脚本乙"]
 reloaded = config.load_nav()
 assert reloaded["groups"] == ["我的分组", "新分组名"], reloaded["groups"]
 assert "日常" not in reloaded["groups"]
-assert reloaded["daily"] == [] and "我的分组" in reloaded["top"]
+assert "我的分组" in reloaded["groups"] and set(reloaded) == {"groups", "children", "expanded"}
 assert config.nav_owner(reloaded, "脚本乙", prefer_child=True) == ("child", "新分组名")
 # 非空分组仍不可删；移出脚本后空分组可删，且删除后不再复活
 assert main.remove_group("新分组名") is False
-assert main.remove_daily_item("脚本乙") or True
+assert main.remove_profile_from_group("脚本乙") or True
 assert main.remove_group("新分组名") is True
 assert config.nav_groups(config.load_nav()) == ["我的分组"]
 # 直接操作配置层也放开改名/删除
@@ -91,24 +91,33 @@ config.nav_remove_group(nav2, "改名后")
 assert "改名后" not in config.nav_groups(nav2)
 print("[PASS] 「日常」不再是内置分组：可改名/删除，重载不复活，非空保护仍在")
 
-# --- 3. 旧版 daily/top 扁平导航兼容 ---
+# --- 3. 旧镜像字段自动清理：读取忽略、保存不再写出 ---
 user_dir = Path(os.environ["APPDATA"]) / config.APP_NAME
 user_dir.mkdir(parents=True, exist_ok=True)
 (user_dir / "profiles.json").write_text(json.dumps({
     "profiles": {"甲": config.new_profile(), "乙": config.new_profile()},
-    "nav": {"daily": ["甲", "乙"], "top": ["活动", "扩展"], "daily_expanded": True},
+    "nav": {
+        "groups": ["日常", "活动", "扩展"],
+        "children": {"日常": ["甲", "乙"], "活动": [], "扩展": []},
+        "expanded": {"日常": True},
+        "daily": ["甲", "乙"], "top": ["活动", "扩展"], "daily_expanded": True,
+    },
 }, ensure_ascii=False), encoding="utf-8")
-legacy = config.load_nav()
-assert legacy["groups"] == ["日常", "活动", "扩展"], legacy["groups"]
-assert legacy["children"]["日常"] == ["甲", "乙"]
-assert legacy["expanded"]["日常"] is True
-config.nav_rename_group(legacy, "日常", "示例1日常")
-config.save_nav(legacy)
+nav = config.load_nav()
+assert nav["groups"] == ["日常", "活动", "扩展"], nav["groups"]
+assert nav["children"]["日常"] == ["甲", "乙"]
+assert nav["expanded"]["日常"] is True
+assert set(nav) == {"groups", "children", "expanded"}
+config.nav_rename_group(nav, "日常", "示例1日常")
+config.save_nav(nav)
 after = config.load_nav()
 assert after["groups"] == ["示例1日常", "活动", "扩展"], after["groups"]
-assert after["children"]["示例1日常"] == ["甲", "乙"] and after["daily"] == []
-assert "日常" not in after["groups"], "旧版改名后不应再冒出一个「日常」"
-print("[PASS] 旧版 daily/top 导航兼容迁移；改名「日常」后保存/重载不复活")
+assert after["children"]["示例1日常"] == ["甲", "乙"]
+assert "日常" not in after["groups"], "旧镜像字段不应再生成内置「日常」"
+saved_nav = json.loads((user_dir / "profiles.json").read_text(encoding="utf-8"))["nav"]
+assert set(saved_nav) == {"groups", "children", "expanded"}, saved_nav
+assert not any(k in saved_nav for k in ("daily", "top", "daily_expanded"))
+print("[PASS] 旧镜像字段读取时忽略、保存后清除，改名「日常」不复活")
 
 # --- 4. 空态导入配置包：按包内导航建组并恢复脚本 ---
 def wipe_user():

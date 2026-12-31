@@ -43,7 +43,7 @@ def save_png(path: Path, img: np.ndarray):
     buf.tofile(str(path))
 
 
-tpl_dir = APP_ROOT / "assets" / "templates" / "测试副本"
+tpl_dir = config.profile_template_dir("测试副本")
 tpl_dir.mkdir(parents=True, exist_ok=True)
 save_png(tpl_dir / "a.png", TPL_A)
 save_png(tpl_dir / "b.png", TPL_B)
@@ -260,7 +260,7 @@ print("[PASS] 全局抢占规则支持组合条件")
 # --- 7. UI：两页组合行、条件对话框与表单往返 ---
 main = ui.MainWindow()
 main.show()
-assert main.add_profile("组合副本", "daily")
+assert main.add_profile("组合副本", "日常")
 page = main.pages["组合副本"]
 page.set_edit_mode(True)
 main.select_page("组合副本")

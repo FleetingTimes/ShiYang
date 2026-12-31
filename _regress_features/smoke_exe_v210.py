@@ -53,8 +53,7 @@ def main():
         assert hwnd, "30 秒内未出现可见窗口"
         assert "ShiYang 2.0.25" in title, f"窗口标题版本异常: {title}"
         userdata = Path(env["APPDATA"]) / "ShiYang"
-        for name in ("profiles.json", "migration_done.json"):
-            assert (userdata / name).is_file(), f"首次启动未生成 {name}"
+        assert (userdata / "profiles.json").is_file(), "首次启动未生成 profiles.json"
         # 2.0.16 首启空态：0 分组 / 0 脚本 / 0 识别图 / 0 全局规则
         fresh = json.loads((userdata / "profiles.json").read_text(encoding="utf-8"))
         assert fresh.get("profiles") == {}, f"首启不应预置脚本: {list(fresh.get('profiles', {}))}"

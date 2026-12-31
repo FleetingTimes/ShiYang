@@ -1,4 +1,4 @@
-"""2.0.12 回归：急停热键持久化、基线迁移过滤、归档失败保护、
+"""2.0.12 回归：急停热键持久化、归档失败保护、
 备份恢复补回归档图、尺寸元数据联动、清理口径统一、试匹配缺图保护、
 备份摘要忽略展开状态、导出前保存与导入回滚恢复同名图片。
 """
@@ -29,8 +29,8 @@ from app.ui import MainWindow  # noqa: E402
 APP_ROOT = TMP / "app_root"
 APP_ROOT.mkdir(parents=True, exist_ok=True)
 config.app_dir = lambda: APP_ROOT
-from _legacy_fixture import write_legacy_profiles  # noqa: E402
-write_legacy_profiles(Path(os.environ["APPDATA"]) / config.APP_NAME / "profiles.json")
+from _seed_fixture import write_seed_profiles  # noqa: E402
+write_seed_profiles(Path(os.environ["APPDATA"]) / config.APP_NAME / "profiles.json")
 
 mw = None
 try:
@@ -45,39 +45,12 @@ try:
     assert mw._emergency_stop.key_name == "f9"
     print("[PASS] 急停热键录制/禁用均可持久化")
 
-    # 2. 基线迁移只搬现存脚本/全局，不复活已删脚本与测试残留
-    nav = {
-        "groups": ["日常"], "children": {"日常": ["甲"]}, "expanded": {},
-        "daily": ["甲"], "top": [], "daily_expanded": False,
-    }
-    profiles = {"甲": config.new_profile()}
-    assert config._baseline_rel_allowed(Path("日常/甲/a.png"), profiles, nav)
-    assert config._baseline_rel_allowed(Path("_global/弹窗.png"), profiles, nav)
-    assert not config._baseline_rel_allowed(Path("扩展/扩展（主脚本）/就绪.png"), profiles, nav)
-    assert not config._baseline_rel_allowed(Path("_未分组/_v210_drift/测试副本/a.png"), profiles, nav)
-    legacy = TMP / "legacy"
-    orig_legacy = config.legacy_templates_root
-    config.legacy_templates_root = lambda: legacy
-    sys.frozen = True
-    try:
-        config.save_profiles(profiles)
-        config.save_nav(nav)
-        (legacy / "日常" / "甲").mkdir(parents=True, exist_ok=True)
-        (legacy / "日常" / "甲" / "a.png").write_bytes(b"ok")
-        (legacy / "扩展" / "扩展（主脚本）").mkdir(parents=True, exist_ok=True)
-        (legacy / "扩展" / "扩展（主脚本）" / "就绪.png").write_bytes(b"ghost")
-        (legacy / "_未分组" / "_v210_drift" / "测试副本").mkdir(parents=True, exist_ok=True)
-        (legacy / "_未分组" / "_v210_drift" / "测试副本" / "a.png").write_bytes(b"fake")
-        moved = config.migrate_templates_to_user_dir()
-        assert len(moved) == 1 and "a.png" in moved[0], moved
-        root = config.templates_root()
-        assert (root / "日常" / "甲" / "a.png").is_file()
-        assert not (root / "扩展" / "扩展（主脚本）").exists()
-        assert not (root / "_未分组" / "_v210_drift").exists()
-    finally:
-        sys.frozen = False
-        config.legacy_templates_root = orig_legacy
-    print("[PASS] 基线迁移不复活已删脚本与测试残留目录")
+    # 2. 当前格式导航与基线数据准备
+    nav = {"groups": ["日常"], "children": {"日常": ["甲", "乙"]}, "expanded": {}}
+    config.save_profiles({"甲": config.new_profile()})
+    config.save_nav(nav)
+    assert config.load_nav()["children"]["日常"] == ["甲", "乙"]
+    print("[PASS] 当前导航格式保存与重载一致")
 
     # 3. 归档失败时绝不删图
     p = config.new_profile()

@@ -42,7 +42,7 @@ def save_png(path: Path, img: np.ndarray):
     buf.tofile(str(path))
 
 
-tpl_dir = APP_ROOT / "assets" / "templates" / "测试副本"
+tpl_dir = config.profile_template_dir("测试副本")
 tpl_dir.mkdir(parents=True, exist_ok=True)
 save_png(tpl_dir / "a.png", TPL_A)
 save_png(tpl_dir / "b.png", TPL_B)

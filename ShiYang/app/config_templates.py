@@ -1,4 +1,4 @@
-"""识别图目录布局、迁移、孤儿图整理与清理（由 config.py 拆分）。
+"""识别图目录布局、归属联动、孤儿图整理与清理（由 config.py 拆分）。
 
 所有对 config 顶层名称的访问都通过 ``config.`` 动态解析，保证测试或调用方替换
 config.templates_root / config.archive_template_image 等属性时行为一致。
@@ -7,11 +7,6 @@ import shutil
 import sys
 from datetime import datetime
 from pathlib import Path
-
-def legacy_templates_root() -> Path:
-    """旧版可写识别图根目录（程序目录 assets/templates），仅用于兼容读取与一次性迁移"""
-    return config.app_dir() / "assets" / "templates"
-
 
 def templates_root() -> Path:
     """可写识别图根目录
@@ -39,11 +34,6 @@ def template_group_for(name: str, nav=None, group=None) -> str:
     nav = nav if nav is not None else config.load_nav()
     kind, owner = config.nav_owner(nav, name, prefer_child=True)
     return owner if kind == "child" else config.UNGROUPED_GROUP
-
-
-def legacy_profile_template_dir(name: str) -> Path:
-    """旧版平铺目录 assets/templates/<脚本名>/，仅供兼容读取与迁移"""
-    return config.templates_root() / name
 
 
 def profile_template_dir(name: str, nav=None, group=None) -> Path:
@@ -120,73 +110,6 @@ def _unique_image_dest(dest: Path, src: Path) -> Path | None:
         n += 1
 
 
-def _baseline_rel_allowed(rel: Path, profiles: dict, nav: dict) -> bool:
-    """判断基线图片是否属于现存脚本或全局检测，避免已删脚本/测试残留目录被复活。"""
-    parts = Path(rel).parts
-    if not parts:
-        return False
-    if parts[0] == config.GLOBAL_TEMPLATE_DIR:
-        return True
-    listed = set(config.nav_all_listed(nav)) | set(profiles)
-    groups = {g.lower() for g in config.nav_groups(nav)}
-    if parts[0] == config.UNGROUPED_GROUP:
-        return len(parts) >= 3 and parts[1] in listed
-    if parts[0].lower() in groups:
-        return len(parts) >= 3 and parts[1] in listed
-    return len(parts) == 2 and parts[0] in listed
-
-
-def migrate_templates_to_user_dir() -> list[str]:
-    """把旧程序目录 assets/templates 的识别图无损并入用户目录（幂等，可反复调用）
-
-    只迁移「现存脚本 / 全局检测」的基线图，已删脚本与测试残留不搬入用户目录；
-    保留原有「分组/脚本」层级；同名不同内容另存 *_旧N，绝不覆盖丢图。
-    返回本次迁移的相对路径列表。
-    """
-    if not getattr(sys, "frozen", False):
-        return []  # 源码模式：程序目录即项目资源，不做搬迁
-    legacy = config.legacy_templates_root()
-    root = config.templates_root()
-    try:
-        if legacy.resolve() == root.resolve() or not legacy.is_dir():
-            return []
-    except OSError:
-        return []
-    profiles = config.load_profiles()
-    nav = config.load_nav()
-    has_global_rules = bool(config.load_global_detect().get("rules"))
-    moved = []
-    for item in sorted(legacy.rglob("*")):
-        if not item.is_file() or item.suffix.lower() not in config.IMAGE_EXTS:
-            continue
-        try:
-            rel = item.relative_to(legacy)
-        except ValueError:
-            continue
-        if not config._baseline_rel_allowed(rel, profiles, nav):
-            continue  # 已删脚本或测试残留基线：不迁入，也不删除基线原件
-        if rel.parts[0] == config.GLOBAL_TEMPLATE_DIR and not has_global_rules:
-            continue  # 全局检测没有任何规则时，不把内置全局基线图带进首启空态
-        dest = config._unique_image_dest(root / rel, item)
-        if dest is None:
-            item.unlink(missing_ok=True)
-            continue
-        try:
-            dest.parent.mkdir(parents=True, exist_ok=True)
-            shutil.move(str(item), str(dest))
-            moved.append(str(rel))
-        except OSError:
-            continue
-    for folder in sorted([p for p in legacy.rglob("*") if p.is_dir()],
-                         key=lambda p: len(p.parts), reverse=True):
-        try:
-            if not any(folder.iterdir()):
-                folder.rmdir()
-        except OSError:
-            pass
-    return moved
-
-
 def move_profile_template_dir(name: str, new_group: str, nav=None) -> int:
     """脚本变更分组（或分组改名/从侧栏移出）后，同步迁移其识别图目录"""
     name = str(name or "").strip()
@@ -196,9 +119,6 @@ def move_profile_template_dir(name: str, new_group: str, nav=None) -> int:
     target = config.profile_template_dir(name, nav=nav, group=new_group).resolve()
     base = config.templates_root().resolve()
     sources = []
-    legacy = (base / name).resolve()
-    if legacy.parent == base and legacy.is_dir():
-        sources.append(legacy)
     try:
         for d in sorted(base.iterdir()):
             if not d.is_dir() or d.name == config.GLOBAL_TEMPLATE_DIR:
@@ -214,72 +134,6 @@ def move_profile_template_dir(name: str, new_group: str, nav=None) -> int:
         for src in sources:
             template_meta.rename_prefix(src, target)
     return moved
-
-
-def migrate_grouped_templates(once: bool = False) -> list[tuple[str, str, int]]:
-    """把旧平铺 assets/templates/<脚本名>/ 的识别图一次性迁入 <分组>/<脚本名>/（幂等）
-
-    once=True 由应用启动调用，完成后写标记，不再重复扫描。
-    """
-    if once and config.migration_done("grouped_templates"):
-        return []
-    profiles = config.load_profiles()
-    nav = config.load_nav()
-    groups = {g.lower() for g in config.nav_groups(nav)}
-    base = config.templates_root().resolve()
-    if not base.is_dir():
-        return []
-    migrated = []
-    ungrouped = (base / config.UNGROUPED_GROUP).resolve()
-    for name in profiles:
-        if name == config.GLOBAL_TEMPLATE_DIR or name.lower() in groups:
-            continue
-        target = config.profile_template_dir(name, nav=nav).resolve()
-        sources = []
-        legacy = (base / name).resolve()
-        if legacy.parent == base and legacy.is_dir():
-            sources.append(legacy)
-        hidden = (ungrouped / name).resolve()
-        if hidden.parent == ungrouped and hidden.is_dir():
-            sources.append(hidden)
-        sources = [s for s in sources if s != target]
-        if not sources:
-            continue
-        moved = config._merge_template_images(sources, target)
-        migrated.append((name, config.template_group_for(name, nav=nav), moved))
-    # 根下既非分组、也非脚本的遗留目录（历史通用图/旧隐藏脚本）归入 _未分组/
-    for d in sorted(base.iterdir()):
-        if not d.is_dir():
-            continue
-        if (d.name in (config.GLOBAL_TEMPLATE_DIR, config.UNGROUPED_GROUP)
-                or d.name.lower() in groups or d.name in profiles):
-            continue
-        try:
-            entries = list(d.iterdir())
-        except OSError:
-            continue
-        if not entries:
-            try:
-                d.rmdir()
-            except OSError:
-                pass
-            continue
-        target = (base / config.UNGROUPED_GROUP / d.name).resolve()
-        target.parent.mkdir(parents=True, exist_ok=True)
-        if target.exists():
-            for item in entries:
-                if item.is_file() and not (target / item.name).exists():
-                    shutil.move(str(item), str(target / item.name))
-            try:
-                if not any(d.iterdir()):
-                    d.rmdir()
-            except OSError:
-                pass
-        else:
-            shutil.move(str(d), str(target))
-    if once:
-        config.mark_migration_done("grouped_templates")
-    return migrated
 
 
 def collect_template_roles(profiles: dict) -> dict[str, dict[str, set[str]]]:
@@ -643,7 +497,7 @@ def cleanup_unused_templates() -> int:
 
 
 def resolve_template(name: str, profile: str = "") -> Path:
-    """模板查找：绝对路径 -> 两级专属目录 -> 旧平铺目录 -> 分组/通用目录（兼容过渡）"""
+    """模板查找：绝对路径 -> 当前脚本专属目录 -> 分组/通用目录"""
     candidate = Path(name)
     if candidate.is_absolute() and candidate.is_file():
         return candidate
@@ -656,7 +510,6 @@ def resolve_template(name: str, profile: str = "") -> Path:
                 config.resource_dir() / "templates" / grp / profile,
             ]
         folders += [
-            config.legacy_profile_template_dir(profile),
             config.resource_dir() / "templates" / profile,
         ]
         if grp:

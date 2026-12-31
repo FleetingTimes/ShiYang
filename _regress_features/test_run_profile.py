@@ -22,8 +22,8 @@ from app import config, ui, worker  # noqa: E402
 APP_ROOT = TMP / "app_root"
 APP_ROOT.mkdir(parents=True, exist_ok=True)
 config.app_dir = lambda: APP_ROOT
-from _legacy_fixture import write_legacy_profiles  # noqa: E402
-write_legacy_profiles(APP_ROOT / "profiles.json")  # 旧版默认脚本/分组夹具
+from _seed_fixture import write_seed_profiles  # noqa: E402
+write_seed_profiles(APP_ROOT / "profiles.json")  # 基础分组/脚本夹具
 
 CLIENT = (0, 0, 160, 160)
 rng = np.random.default_rng(7)
@@ -39,7 +39,7 @@ def make_frame(rects):
 
 
 def save_tpl(profile, name, frame, rect):
-    folder = APP_ROOT / "assets" / "templates" / profile
+    folder = config.profile_template_dir(profile)
     folder.mkdir(parents=True, exist_ok=True)
     x, y, w, h = rect
     ok, buf = cv2.imencode(".png", frame[y:y + h, x:x + w])
@@ -193,7 +193,7 @@ def run_once(rule_items, frames, profile_name="流程A", profiles=None, dry_run=
 
 
 def items_for(profile_cfg, folder="流程A"):
-    return [(r, [str(APP_ROOT / "assets" / "templates" / folder / n)
+    return [(r, [str(config.profile_template_dir(folder) / n)
                  for n in r.get("templates", [])])
             for r in profile_cfg["rules"]]
 
@@ -256,7 +256,7 @@ for missing_action, expect in (
     ({"type": "run_profile", "run_profile": "流程B", "run_variant": "无此方案", "run_on_error": "skip"}, "不存在参数方案「无此方案」"),
 ):
     m_rule = config._merge_rule({"name": "入口", "templates": ["main.png"], "action": missing_action})
-    m_items = [(m_rule, [str(APP_ROOT / "assets" / "templates" / "流程A" / "main.png")]),
+    m_items = [(m_rule, [str(config.profile_template_dir("流程A") / "main.png")]),
                main_items[1]]
     wk = run_once(m_items, [F_MAIN, F_MAIN2, F_MAIN2])
     assert expect in "\n".join(logs) and clicks == [(30, 110, "message")], logs
@@ -309,7 +309,7 @@ ui.QInputDialog.getText = staticmethod(lambda *a, **k: ("新方案", True))
 main = ui.MainWindow()
 main.show()
 for name in ("主副本", "子副本", "其他"):
-    assert main.add_profile(name, "daily")
+    assert main.add_profile(name, "日常")
 p = main.pages["主副本"]
 main.select_page("主副本")
 p.set_edit_mode(True)

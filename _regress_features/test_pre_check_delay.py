@@ -23,8 +23,8 @@ from app.ui import MainWindow  # noqa: E402
 APP_ROOT = TMP / "app_root"
 APP_ROOT.mkdir(parents=True, exist_ok=True)
 config.app_dir = lambda: APP_ROOT
-from _legacy_fixture import write_legacy_profiles  # noqa: E402
-write_legacy_profiles(APP_ROOT / "profiles.json")  # 旧版默认脚本/分组夹具
+from _seed_fixture import write_seed_profiles  # noqa: E402
+write_seed_profiles(APP_ROOT / "profiles.json")  # 基础分组/脚本夹具
 
 rng = np.random.default_rng(20261228)
 TPL_A = rng.integers(20, 235, (16, 16, 3), dtype=np.uint8)
@@ -76,7 +76,7 @@ assert r0["pre_check_delay_ms"] == 420
 assert r0["repeat_limit"] == 7 and r0["check_interval_ms"] == 150
 page._load_rule_to_form(r0)
 assert page.spin_pre_wait.value() == 420
-assert main.add_profile("新副本", "daily")
+assert main.add_profile("新副本", "日常")
 new_page = main.pages["新副本"]
 assert new_page.spin_pre_wait.buttonSymbols() == QAbstractSpinBox.ButtonSymbols.NoButtons
 assert new_page.chk_repeat.text() == "检查上限"

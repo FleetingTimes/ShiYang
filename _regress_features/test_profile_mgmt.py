@@ -21,8 +21,8 @@ from app.ui import MainWindow  # noqa: E402
 APP_ROOT = TMP / "app_root"
 APP_ROOT.mkdir(parents=True, exist_ok=True)
 config.app_dir = lambda: APP_ROOT
-from _legacy_fixture import write_legacy_profiles  # noqa: E402
-write_legacy_profiles(APP_ROOT / "profiles.json")  # 旧版默认脚本/分组夹具
+from _seed_fixture import write_seed_profiles  # noqa: E402
+write_seed_profiles(APP_ROOT / "profiles.json")  # 基础分组/脚本夹具
 window.is_valid = lambda h: bool(h)
 window.client_rect = lambda h: (0, 0, 1280, 720)
 window.title = lambda h: "FakeGame"
@@ -35,8 +35,8 @@ main._bound_title = "FakeGame"  # 旧配置需有绑定时标题，标题一致�
 main.refresh_bind_status()
 
 # --- 1. 新增副本继承当前全局绑定状态（不再显示未绑定） ---
-assert main.add_profile("新日常A", "daily")
-assert main.add_profile("新日常B", "daily")
+assert main.add_profile("新日常A", "日常")
+assert main.add_profile("新日常B", "日常")
 page_a = main.pages["新日常A"]
 assert "已绑定" in page_a.lbl_bind.text(), page_a.lbl_bind.text()
 assert "1280x720" in page_a.lbl_bind.text(), page_a.lbl_bind.text()
@@ -58,9 +58,9 @@ def assert_no_spin_buttons(widget, label):
 
 for p in list(main.pages.values()) + [main.global_detect_page, main.settings_page]:
     assert_no_spin_buttons(p, "初始页面")
-assert main.clone_profile("新日常A", "复制出的副本", "daily")
+assert main.clone_profile("新日常A", "复制出的副本", "日常")
 assert_no_spin_buttons(main.pages["复制出的副本"], "复制副本")
-assert main.add_profile("设置中新增", "daily")
+assert main.add_profile("设置中新增", "日常")
 assert_no_spin_buttons(main.pages["设置中新增"], "设置新增副本")
 print("[PASS] 新增 / 复制 / 全局 / 设置页数字框统一隐藏上下箭头")
 
@@ -75,9 +75,9 @@ first, second = ("新日常A", "新日常B") if idx_a < idx_b else ("新日常B"
 main._handle_nav_drop("profile", second, "profile", first, True)
 assert main.nav["children"]["日常"].index(second) == main.nav["children"]["日常"].index(first) - 1
 # 侧栏按钮顺序同步
-sub_names = [main.daily_layout.itemAt(i).widget().text()
-             for i in range(main.daily_layout.count())
-             if main.daily_layout.itemAt(i).widget()]
+sub_names = [main.group_widgets["日常"][2].itemAt(i).widget().text()
+             for i in range(main.group_widgets["日常"][2].count())
+             if main.group_widgets["日常"][2].itemAt(i).widget()]
 assert sub_names.index(second) < sub_names.index(first), sub_names
 # 持久化后仍然保持
 assert config.load_nav()["children"]["日常"] == main.nav["children"]["日常"]

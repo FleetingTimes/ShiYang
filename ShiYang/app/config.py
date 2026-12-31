@@ -13,24 +13,14 @@ from datetime import datetime
 from pathlib import Path, PurePosixPath
 
 APP_NAME = "ShiYang"
-LEGACY_APP_NAME = "GameScreenAssistant"  # v1.x 旧配置目录，首次启动时一次性迁移
-DEFAULT_SCRIPT_NAMES = ["示例1", "示例2", "示例3", "示例4", "示例5"]  # 旧版默认脚本的中性示例名，仅兼容/迁移使用
-DEFAULT_PROFILE_NAMES = DEFAULT_SCRIPT_NAMES + ["活动", "扩展", "归档"]  # 旧版兼容
 SYSTEM_NAMES = ("全局", "设置")
-# 旧版扁平导航把 daily 数组固定映射到「日常」分组；现在它只是普通分组名，
-# 仅在读取没有 groups 字段的旧格式配置时用于还原，不再强制存在。
-BUILTIN_GROUP = "日常"
 
 # 侧栏只有两类实体：纯容器「分组」与可运行「脚本」
 # groups: 有序分组名；children: 分组 -> 脚本名；expanded: 分组展开状态
-# daily / top / daily_expanded 仅为兼容旧版写出的镜像字段，不再参与强制加载
 EMPTY_NAV = {
     "groups": [],
     "children": {},
     "expanded": {},
-    "daily": [],
-    "top": [],
-    "daily_expanded": False,
 }
 DEFAULT_NAV = EMPTY_NAV
 
@@ -393,27 +383,6 @@ def _restore_from_backup(path: Path, reason: str) -> dict:
     return {}
 
 
-def _migration_state_path() -> Path:
-    return user_dir() / "migration_done.json"
-
-
-def migration_done(key: str) -> bool:
-    """一次性迁移标记：防止旧版主脚本在配置重置/旧包导入后复活"""
-    return bool(_read_json(_migration_state_path()).get(key))
-
-
-def mark_migration_done(key: str) -> None:
-    path = _migration_state_path()
-    data = _read_json(path)
-    data[key] = True
-    _write_json_safe(path, data)
-
-
-def reset_migration_state() -> None:
-    """仅供回归测试重置一次性迁移标记"""
-    _migration_state_path().unlink(missing_ok=True)
-
-
 def log_dir() -> Path:
     """运行日志目录：%APPDATA%\\ShiYang\\logs\\，按天分文件 ShiYang_YYYY-MM-DD.log"""
     folder = user_dir() / "logs"
@@ -443,29 +412,6 @@ def prune_logs(keep_days: int = 7) -> int:
     except OSError:
         pass
     return removed
-
-
-def legacy_user_dir() -> Path:
-    base = Path(os.environ.get("APPDATA", str(Path.home())))
-    return base / LEGACY_APP_NAME
-
-
-def migrate_legacy_config() -> list[str]:
-    """首次以 ShiYang 启动时把旧 GameScreenAssistant 的用户配置复制过来（不覆盖已有文件）"""
-    old = legacy_user_dir()
-    new = user_dir()
-    if not old.is_dir() or old.resolve() == new.resolve():
-        return []
-    copied = []
-    for filename in ("config.json", "profiles.json", "wallpaper.json", "global.json"):
-        src, dst = old / filename, new / filename
-        if src.is_file() and not dst.exists():
-            try:
-                shutil.copy2(src, dst)
-                copied.append(filename)
-            except OSError:
-                pass
-    return copied
 
 
 def user_config_path() -> Path:
@@ -1154,19 +1100,6 @@ def load_profiles() -> dict:
         }
     else:
         profiles = {}
-
-    if not user_profiles_path().exists():
-        old = _read_json(user_config_path())
-        legacy_keys = ("region", "template", "threshold", "interval_ms", "action")
-        first = next(iter(profiles), None)
-        if any(k in old for k in legacy_keys) and first is not None:
-            merged = {k: old[k] for k in legacy_keys if k in old}
-            existing = profiles[first]
-            merged["rules"] = [_merge_rule({**existing["rules"][0], **{
-                k: v for k, v in merged.items() if k != "interval_ms"
-            }})]
-            profiles[first] = normalize_profile(merged)
-
     return profiles
 
 
@@ -1225,74 +1158,30 @@ def _clean_names(value) -> list[str]:
 
 
 def _nav_from_dict(nav: dict) -> tuple[list[str], dict[str, list[str]], dict[str, bool]]:
-    """把存储的 nav 结构解析为 (groups, children, expanded)。
-
-    - 新格式：直接由 groups / children / expanded 还原，允许 0 个分组（首启空态）；
-    - 旧格式（无 groups 字段，只有 daily/top/daily_expanded）：把 daily 还原为
-      「日常」分组下的脚本、top 作为其余分组，仅在读取旧数据时生效。
-    """
+    """把存储的 nav 结构解析为 (groups, children, expanded)，只认当前格式。"""
     if not isinstance(nav, dict):
         return [], {}, {}
-    if isinstance(nav.get("groups"), list):
-        groups = _clean_names(nav["groups"])
-        children: dict[str, list[str]] = {g: [] for g in groups}
-        raw_children = nav.get("children")
-        if isinstance(raw_children, dict):
-            for key, items in raw_children.items():
-                group = str(key).strip()
-                if group in children and isinstance(items, list):
-                    children[group] = _clean_names(items)
-        expanded: dict[str, bool] = {g: False for g in groups}
-        raw_expanded = nav.get("expanded")
-        if isinstance(raw_expanded, dict):
-            for key, state in raw_expanded.items():
-                group = str(key).strip()
-                if group in expanded:
-                    expanded[group] = bool(state)
-        return groups, children, expanded
-
-    if not any(k in nav for k in ("daily", "top", "children", "daily_expanded", "expanded")):
-        return [], {}, {}
-
-    # 旧格式：daily 对应「日常」分组，top 为其余顶层分组
-    top = [g for g in _clean_names(nav.get("top", [])) if g != BUILTIN_GROUP]
-    groups = [BUILTIN_GROUP] + top
-    children = {g: [] for g in groups}
+    raw_groups = nav.get("groups")
+    groups = _clean_names(raw_groups) if isinstance(raw_groups, list) else []
+    children: dict[str, list[str]] = {g: [] for g in groups}
     raw_children = nav.get("children")
     if isinstance(raw_children, dict):
         for key, items in raw_children.items():
             group = str(key).strip()
-            if not group or group in SYSTEM_NAMES or not isinstance(items, list):
-                continue
-            if group not in children:
-                groups.append(group)
-                children[group] = []
-            children[group] = _clean_names(items)
-    if isinstance(nav.get("daily"), list):
-        children[BUILTIN_GROUP] = _clean_names(nav["daily"])
-    expanded = {g: False for g in groups}
-    if isinstance(nav.get("expanded"), dict):
-        for key, state in nav["expanded"].items():
+            if group in children and isinstance(items, list):
+                children[group] = _clean_names(items)
+    expanded: dict[str, bool] = {g: False for g in groups}
+    raw_expanded = nav.get("expanded")
+    if isinstance(raw_expanded, dict):
+        for key, state in raw_expanded.items():
             group = str(key).strip()
             if group in expanded:
                 expanded[group] = bool(state)
-    else:
-        expanded[BUILTIN_GROUP] = bool(nav.get("daily_expanded", False))
     return groups, children, expanded
 
 
-def _nav_legacy_mirror(groups: list[str], children: dict[str, list[str]],
-                       expanded: dict[str, bool]) -> dict:
-    """旧版兼容镜像字段：仅反映「日常」分组现状，不再反向约束导航结构"""
-    return {
-        "daily": list(children.get(BUILTIN_GROUP, [])),
-        "top": [g for g in groups if g != BUILTIN_GROUP],
-        "daily_expanded": bool(expanded.get(BUILTIN_GROUP, False)),
-    }
-
-
 def load_nav() -> dict:
-    """侧栏导航：纯分组容器 + 各分组下的脚本子项；无配置时为空导航，兼容旧 daily/top 格式"""
+    """侧栏导航：纯分组容器 + 各分组下的脚本子项；无配置时为空导航"""
     groups: list[str] | None = None
     children: dict[str, list[str]] = {}
     expanded: dict[str, bool] = {}
@@ -1309,31 +1198,22 @@ def load_nav() -> dict:
         "groups": list(groups),
         "children": children,
         "expanded": expanded,
-        **_nav_legacy_mirror(groups, children, expanded),
     }
 
 
 def save_nav(nav: dict) -> None:
-    if isinstance(nav.get("groups"), list):
-        groups = _clean_names(nav["groups"])
-        raw_children = nav.get("children") if isinstance(nav.get("children"), dict) else {}
-        children = {g: _clean_names(raw_children.get(g, [])) for g in groups}
-        raw_expanded = nav.get("expanded") if isinstance(nav.get("expanded"), dict) else {}
-        expanded = {g: bool(raw_expanded.get(g, False)) for g in groups}
-    else:
-        groups, children, expanded = _nav_from_dict(nav)
-    mirror = _nav_legacy_mirror(groups, children, expanded)
+    groups, children, expanded = _nav_from_dict(nav)
+    for legacy_key in ("daily", "top", "daily_expanded"):
+        nav.pop(legacy_key, None)
     nav["groups"] = groups
     nav["children"] = children
     nav["expanded"] = expanded
-    nav.update(mirror)
     with _WRITE_LOCK:
         data = _read_json(user_profiles_path())
         data["nav"] = {
             "groups": groups,
             "children": children,
             "expanded": expanded,
-            **mirror,
         }
         if not isinstance(data.get("profiles"), dict):
             data["profiles"] = load_profiles()
@@ -1343,16 +1223,8 @@ def save_nav(nav: dict) -> None:
 # --- 分组容器 / 脚本子项导航辅助 ---
 def nav_groups(nav: dict) -> list[str]:
     """所有分组（纯容器，均可改名/删除；允许为空）"""
-    if isinstance(nav.get("groups"), list):
-        return _clean_names(nav["groups"])
-    if any(k in nav for k in ("daily", "top", "children", "daily_expanded", "expanded")):
-        return _nav_from_dict(nav)[0]
-    return []
-
-
-def nav_top_groups(nav: dict) -> list[str]:
-    """兼容旧名，等同 nav_groups"""
-    return nav_groups(nav)
+    raw = nav.get("groups")
+    return _clean_names(raw) if isinstance(raw, list) else []
 
 
 def nav_children(nav: dict, group: str) -> list[str]:
@@ -1390,19 +1262,12 @@ def nav_all_listed(nav: dict) -> list[str]:
 
 
 def parse_nav_target(nav: dict, target) -> tuple[str, str]:
-    """把界面位置值统一解析为 ('child', 分组名)；没有任何分组时返回 ('', '')"""
+    """把界面传入的分组名解析为 ('child', 分组名)；无效或未指定时落到首个分组"""
     groups = nav_groups(nav)
-    fallback = BUILTIN_GROUP if BUILTIN_GROUP in groups else (groups[0] if groups else "")
-    if isinstance(target, (tuple, list)) and len(target) >= 2:
-        group = str(target[1]).strip() if str(target[0]) == "child" else str(target[0]).strip()
-        if group in groups:
-            return ("child", group)
-    if isinstance(target, str):
-        group = target[6:].strip() if target.startswith("child:") else target.strip()
-        if group in groups:
-            return ("child", group)
-        if group in ("daily", ""):
-            return ("child", fallback)
+    fallback = groups[0] if groups else ""
+    name = target.strip() if isinstance(target, str) else ""
+    if name in groups:
+        return ("child", name)
     return ("child", fallback)
 
 
@@ -1578,7 +1443,7 @@ def clone_profile(src: str, dst: str, group: str = None) -> tuple[dict, int]:
 
 
 def _all_profile_template_dirs(name: str) -> list[Path]:
-    """列出脚本名在模板根下所有可能出现的历史/当前目录（根层与分组/未分组层）"""
+    """列出脚本名在模板根下所有可能的分组/未分组目录"""
     base = templates_root().resolve()
     if not base.is_dir() or not name:
         return []
@@ -1586,8 +1451,6 @@ def _all_profile_template_dirs(name: str) -> list[Path]:
     for d in sorted(base.iterdir()):
         if not d.is_dir():
             continue
-        if d.name == name:
-            folders.append(d)
         for sub in sorted(d.iterdir()):
             if sub.is_dir() and sub.name == name:
                 folders.append(sub)
@@ -1648,73 +1511,6 @@ def delete_profile(name: str, remove_templates: bool = True) -> tuple[bool, int]
     return True, removed
 
 
-def migrate_legacy_top_scripts(once: bool = False) -> list[tuple[str, str, int]]:
-    """旧版「与分组同名的脚本」一次性转成该分组下的主脚本子项。
-
-    同步迁移识别图目录与所有 run_profile 引用；无实际步骤与识别图时仅移除同名脚本配置。
-    返回 [(旧名, 新名, 迁移图片数), ...]，天然幂等。
-    once=True 由应用启动调用并写永久标记，避免旧主脚本在配置重置后复活。
-    """
-    if once and migration_done("legacy_top_scripts"):
-        return []
-    profiles = load_profiles()
-    nav = load_nav()
-    all_scripts = set(nav_all_listed(nav))
-    migrated = []
-    refs_changed = 0
-    base = (app_dir() / "assets" / "templates").resolve()
-    for group in nav_groups(nav):
-        if group == BUILTIN_GROUP or group not in profiles:
-            continue
-        cfg = profiles.pop(group)
-        src_dir = (base / group).resolve()
-        src_imgs = [
-            p for p in sorted(src_dir.iterdir())
-            if p.is_file() and p.suffix.lower() in IMAGE_EXTS
-        ] if src_dir.parent == base and src_dir.is_dir() else []
-        rules = cfg.get("rules", [])
-        variants = cfg.get("variants", {})
-        has_rules = any(
-            r.get("templates") or (r.get("action", {}).get("type") not in ("", "none"))
-            for r in rules if isinstance(r, dict)
-        )
-        if not has_rules and not variants and not src_imgs:
-            continue  # 空壳分组，不留占位脚本
-        new_name = f"{group}（主脚本）"
-        idx = 2
-        used = {k.lower() for k in profiles} | {s.lower() for s in all_scripts}
-        while new_name.lower() in used:
-            new_name = f"{group}（主脚本{idx}）"
-            idx += 1
-        profiles[new_name] = cfg
-        all_scripts.add(new_name)
-        dst_dir = (base / group / new_name).resolve()
-        copied = 0
-        if src_dir.parent == base and dst_dir.parent.parent == base and src_dir.is_dir():
-            try:
-                dst_dir.mkdir(parents=True, exist_ok=True)
-                for img in src_imgs:
-                    shutil.copy2(img, dst_dir / img.name)
-                    copied += 1
-                if copied == len(src_imgs):
-                    for img in src_imgs:
-                        img.unlink(missing_ok=True)
-                    if not any(src_dir.iterdir()):
-                        src_dir.rmdir()
-            except OSError:
-                pass  # 复制失败保留旧目录，识别图不丢
-        children = nav.setdefault("children", {}).setdefault(group, [])
-        children.insert(0, new_name)
-        refs_changed += update_run_profile_refs(profiles, rename_profile=(group, new_name))
-        migrated.append((group, new_name, copied))
-    if migrated:
-        save_profiles(profiles)
-        save_nav(nav)
-    if once:
-        mark_migration_done("legacy_top_scripts")
-    return migrated
-
-
 def rename_profile(old: str, new: str) -> tuple[bool, str, int]:
     """脚本改名事务：配置键、导航归属、跨脚本引用与专属识别图目录同步，失败回滚。
 
@@ -1741,7 +1537,6 @@ def rename_profile(old: str, new: str) -> tuple[bool, str, int]:
     group = owner if kind == "child" else UNGROUPED_GROUP
     base = templates_root().resolve()
     src_dir = (base / group / old).resolve()
-    legacy_dir = (base / old).resolve()
     dst_dir = (base / group / new).resolve()
     if src_dir.parent != (base / group).resolve() or dst_dir.parent != (base / group).resolve():
         return False, "识别图目录路径异常", 0
@@ -1752,7 +1547,7 @@ def rename_profile(old: str, new: str) -> tuple[bool, str, int]:
     backup = user_path.read_bytes() if user_path.exists() else None
     copied = False
     try:
-        sources = [d for d in (src_dir, legacy_dir) if d.is_dir()]
+        sources = [src_dir] if src_dir.is_dir() else []
         if sources and any(_iter_template_images(d) for d in sources):
             dst_dir.mkdir(parents=True, exist_ok=True)
             for d in sources:
@@ -1785,10 +1580,10 @@ def rename_profile(old: str, new: str) -> tuple[bool, str, int]:
 
 # --- 拆分模块重导出（保持 config.* 公共 API 与测试补丁点不变） ---
 from .config_templates import (  # noqa: E402
-    legacy_templates_root, templates_root, template_group_for,
-    legacy_profile_template_dir, profile_template_dir, _iter_template_images,
-    _merge_template_images, _unique_image_dest, _baseline_rel_allowed,
-    migrate_templates_to_user_dir, move_profile_template_dir, migrate_grouped_templates,
+    templates_root, template_group_for,
+    profile_template_dir, _iter_template_images,
+    _merge_template_images, _unique_image_dest,
+    move_profile_template_dir,
     collect_template_roles, collect_global_template_roles, collect_referenced_templates,
     _orphan_candidate_dirs, reconcile_orphan_templates, _template_image_usage,
     _template_usage_context, _scan_template_images, find_unused_template_images,

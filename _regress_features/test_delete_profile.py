@@ -16,6 +16,7 @@ os.environ["APPDATA"] = str(TMP / "appdata")
 from PyQt6.QtWidgets import QApplication  # noqa: E402
 from app import config  # noqa: E402
 from app.ui import MainWindow  # noqa: E402
+from _seed_fixture import SEED_PROFILE_NAMES  # noqa: E402
 
 APP_ROOT = TMP / "app_root"
 APP_ROOT.mkdir(parents=True, exist_ok=True)
@@ -30,13 +31,13 @@ class TestDeleteProfile(unittest.TestCase):
         APP_ROOT.mkdir(parents=True, exist_ok=True)
         shutil.rmtree(TMP / "appdata", ignore_errors=True)
         (TMP / "appdata").mkdir(parents=True, exist_ok=True)
-        # 生成内置 profiles.json，模拟旧版首次运行（含默认分组与脚本）
+        # 生成内置 profiles.json，提供含默认分组与脚本的基础数据
         (APP_ROOT / "profiles.json").write_text(
             json.dumps({
-                "profiles": {n: config.new_profile() for n in config.DEFAULT_SCRIPT_NAMES},
+                "profiles": {n: config.new_profile() for n in SEED_PROFILE_NAMES},
                 "nav": {
                     "groups": ["日常"],
-                    "children": {"日常": list(config.DEFAULT_SCRIPT_NAMES)},
+                    "children": {"日常": list(SEED_PROFILE_NAMES)},
                     "expanded": {},
                 },
             }, ensure_ascii=False),
@@ -63,7 +64,7 @@ class TestDeleteProfile(unittest.TestCase):
         rows = [btn.text() for btn in w.nav_buttons.values()]
         self.assertFalse(any(r.startswith("示例2") for r in rows))
         # 删除后可重新以同名从示例1复制
-        self.assertTrue(w.clone_profile("示例1", "示例2", "daily"))
+        self.assertTrue(w.clone_profile("示例1", "示例2", "日常"))
         self.assertIn("示例2", w.profiles)
         w.close()
 
