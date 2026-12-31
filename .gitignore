@@ -1,0 +1,70 @@
+# =====================================================================
+# ShiYang .gitignore
+# 重点：避免公开真实识别图（游戏截图）、构建产物与本地测试数据
+# =====================================================================
+
+# --- 隐私：用户真实识别图（严禁提交） ---
+# 程序自带基线为空态，仅需保留 .gitkeep 占位目录
+ShiYang/assets/templates/**
+!ShiYang/assets/templates/_global/
+!ShiYang/assets/templates/.gitkeep
+!ShiYang/assets/templates/_global/.gitkeep
+# 回归夹具图片一律不入仓库（测试图由脚本运行时动态生成）
+_regress_features/**/*.png
+_regress_features/**/*.jpg
+_regress_features/**/*.jpeg
+_regress_features/**/*.bmp
+
+# --- 构建产物与本地缓存 ---
+dist/
+build/
+build_v*/
+dist_v*/
+*.spec.bak
+file_version.txt
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+
+# --- 本地数据与运行日志 ---
+*.log
+*.bak
+*.corrupt
+*.instance.lock
+*.tmp
+~$*
+
+# --- 工作区根目录的过时副本（正式构建链在 ShiYang/ 内） ---
+/build_portable.bat
+/installer.iss
+/ShiYang.spec
+
+# --- 历史备份、诊断与临时目录 ---
+backup_*/
+_regress_global/
+_regress_features/backup_*/
+_regress_features/data*/
+_regress_features/exe_*/
+_regress_features/old_dist/
+_regress_features/dist*/
+_regress_features/_regress_features/
+_regress_features/_dist_*_hashes.txt
+_tmp_icons/
+generated-images/
+_diag_*.py
+_temp_cleanup_candidates.txt
+
+# --- 设计稿与临时图片（非程序资源） ---
+*.miora
+/ShiYang_*.png
+
+# --- 编辑器 / 系统 / 项目内部数据 ---
+.workbuddy/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini

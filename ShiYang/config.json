@@ -1,0 +1,8 @@
+{
+  "hwnd": 0,
+  "activate_before_action": true,
+  "force_window_size": false,
+  "game_width": 1280,
+  "game_height": 720,
+  "input_method": "sendinput"
+}
