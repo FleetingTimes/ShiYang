@@ -214,6 +214,7 @@ g_cfg = config.normalize_global_detect({
 })
 g = GlobalDetectPage(g_cfg, mw)
 g.show()
+g.set_edit_mode(True)  # 全局页默认只读，点选需在编辑态
 assert g.combo_click_basis.currentData() == "template"
 assert (g.spin_click_x.value(), g.spin_click_y.value()) == (9, 3)
 g.capture_click_point()

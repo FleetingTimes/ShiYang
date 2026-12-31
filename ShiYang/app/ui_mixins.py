@@ -119,13 +119,18 @@ class _ActionImageMixin:
         name = getattr(self, "action_template_name", "")
         self.lbl_action_image.setText(name or "未设置")
         self.lbl_action_image.setToolTip(name or "请点「截取目标图」新增一张要点击的图片")
+        editable = self._require_edit()
         has = bool(name)
-        self.btn_cap_action_region.setEnabled(has)
-        self.btn_clear_action_region.setEnabled(has and any(getattr(self, "action_region", [0, 0, 0, 0])))
-        self.btn_clear_action_template.setEnabled(has)
+        self.btn_cap_action_region.setEnabled(editable and has)
+        self.btn_clear_action_region.setEnabled(
+            editable and has and any(getattr(self, "action_region", [0, 0, 0, 0]))
+        )
+        self.btn_clear_action_template.setEnabled(editable and has)
 
     def capture_action_template(self):
         """截取「点击图片」动作的目标图片：独立存图，不加入步骤识别图"""
+        if not self._require_edit():
+            return
         hwnd = self._bound_hwnd()
         if not hwnd:
             return
@@ -151,6 +156,8 @@ class _ActionImageMixin:
 
     def choose_action_template(self):
         """从任意文件夹选择已有图片作为动作目标图（复制进本脚本/全局模板目录）"""
+        if not self._require_edit():
+            return
         folder = config.profile_template_dir(self._action_image_dir())
         names, notes = _ui_runtime()._choose_and_import_images(
             self, folder, multi=False, title=f"选择动作目标图片（{self._action_image_dir()}）"
@@ -171,6 +178,8 @@ class _ActionImageMixin:
         self.log(f"{self._action_log_prefix()}动作目标图片已选为：{name}")
 
     def clear_action_template(self):
+        if not self._require_edit():
+            return
         self.action_template_name = ""
         self.action_region = [0, 0, 0, 0]
         self._action_click_point = []
@@ -183,6 +192,8 @@ class _ActionImageMixin:
 
     def capture_action_region(self):
         """框选查找动作目标图片的限制范围"""
+        if not self._require_edit():
+            return
         hwnd = self._bound_hwnd()
         if not hwnd:
             return
@@ -219,6 +230,8 @@ class _ActionImageMixin:
             self.log(f"{self._action_log_prefix()}截取动作目标图限制范围失败: {e}")
 
     def clear_action_region(self):
+        if not self._require_edit():
+            return
         self.action_region = [0, 0, 0, 0]
         self._refresh_action_image()
         self._commit_current_rule()
@@ -226,6 +239,8 @@ class _ActionImageMixin:
 
     def _capture_action_click_point(self):
         """在动作目标图片上单击选取点击点（相对该图左上角）"""
+        if not self._require_edit():
+            return
         if not self.action_template_name:
             QMessageBox.warning(self, "请先设置目标图片", "请先截取或选择动作目标图片，再在图上点选点击位置。")
             return
@@ -455,17 +470,19 @@ class _RuleEditorMixin:
         self.spin_click_y.setValue(max(0, int(point[1])))
         self.spin_click_x.blockSignals(False)
         self.spin_click_y.blockSignals(False)
+        editable = self._require_edit()
         for spin in (self.spin_click_x, self.spin_click_y):
-            spin.setEnabled(has_name if (is_action_image or is_template) else True)
+            spin.setEnabled(editable and (has_name if (is_action_image or is_template) else True))
         self.btn_apply_click_all.setEnabled(
-            False if is_action_image else (is_template and has_name and len(self.template_names) > 1)
+            editable and (False if is_action_image
+                          else (is_template and has_name and len(self.template_names) > 1))
         )
         btn = getattr(self, "_btn_pick_point", None)
         if btn is not None:
             btn.setToolTip(self._pick_point_tooltip(is_action_image, is_template))
 
     def _on_click_pos_changed(self, *_args):
-        if not self._form_ready:
+        if not self._form_ready or not self._require_edit():
             return
         if (self.combo_action.currentData() or "click") == "click_image":
             self._action_click_point = [self.spin_click_x.value(), self.spin_click_y.value()]
@@ -505,14 +522,15 @@ class _RuleEditorMixin:
             spin.setValue(int(val))
             spin.blockSignals(False)
         has_name = bool(name)
+        editable = self._require_edit()
         for spin in self.region_inputs:
-            spin.setEnabled(has_name)
-        self.btn_cap_region.setEnabled(has_name)
-        self.btn_clear_region.setEnabled(has_name)
-        self.btn_apply_region_all.setEnabled(has_name and len(self.template_names) > 1)
+            spin.setEnabled(editable and has_name)
+        self.btn_cap_region.setEnabled(editable and has_name)
+        self.btn_clear_region.setEnabled(editable and has_name)
+        self.btn_apply_region_all.setEnabled(editable and has_name and len(self.template_names) > 1)
 
     def _on_tpl_region_changed(self):
-        if not self._form_ready:
+        if not self._form_ready or not self._require_edit():
             return
         idx = self._selected_template
         if not (0 <= idx < len(self.template_names)):
@@ -549,11 +567,11 @@ class _RuleEditorMixin:
         val = float(self.template_thresholds.get(name, 0.0)) if name else 0.0
         self.spin_tpl_threshold.blockSignals(True)
         self.spin_tpl_threshold.setValue(val)
-        self.spin_tpl_threshold.setEnabled(bool(name))
+        self.spin_tpl_threshold.setEnabled(self._require_edit() and bool(name))
         self.spin_tpl_threshold.blockSignals(False)
 
     def _on_tpl_threshold_changed(self, value: float):
-        if not self._form_ready:
+        if not self._form_ready or not self._require_edit():
             return
         idx = self._selected_template
         if not (0 <= idx < len(self.template_names)):
@@ -576,6 +594,8 @@ class _RuleEditorMixin:
             self.lbl_match_summary.setText("")
 
     def _on_match_mode_changed(self, *_args):
+        if not self._require_edit():
+            return
         mode = self.combo_match_mode.currentData() or "any"
         if mode == "expr" and not self.condition and self._form_ready:
             dlg = _ui_runtime()._MatchConditionDialog(self.template_names, None, self.not_confirm_ms, self)
@@ -604,6 +624,8 @@ class _RuleEditorMixin:
             self._refresh_rule_list(self._current_index)
 
     def edit_match_condition(self):
+        if not self._require_edit():
+            return
         dlg = _ui_runtime()._MatchConditionDialog(self.template_names, self.condition, self.not_confirm_ms, self)
         if dlg.exec() != QDialog.DialogCode.Accepted:
             return
@@ -676,7 +698,7 @@ class _RuleEditorMixin:
         self.remove_template_at(self._selected_template)
 
     def remove_template_at(self, index: int):
-        if not (0 <= index < len(self.template_names)):
+        if not self._require_edit() or not (0 <= index < len(self.template_names)):
             return
         removed = self.template_names.pop(index)
         self._on_template_removed(removed)
@@ -780,6 +802,8 @@ class _RuleEditorMixin:
             self.log("截取限制区域失败: " + str(e))
 
     def clear_limit_region(self):
+        if not self._require_edit():
+            return
         idx = self._selected_template
         if not (0 <= idx < len(self.template_names)):
             return

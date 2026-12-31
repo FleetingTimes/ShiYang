@@ -168,6 +168,7 @@ assert roundtrip["rules"] == [] and roundtrip["cooldown_ms"] == 500, roundtrip
 main.global_detect_page.load_config(roundtrip)
 gp = main.global_detect_page
 assert gp.rules == [] and gp._current_index == -1, (gp.rules, gp._current_index)
+gp.set_edit_mode(True)  # 全局页默认只读，新增规则需先进入编辑态
 gp.add_rule()
 assert len(gp.rules) == 1
 print("[PASS] 全局检测 0 条规则可保存/加载，页面可正常新增规则")

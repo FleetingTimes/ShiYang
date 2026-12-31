@@ -310,6 +310,7 @@ assert saved_rule["not_confirm_ms"] == 300
 assert "a.png" in page.lbl_match_summary.text()
 
 gpage = main.global_detect_page
+gpage.set_edit_mode(True)  # 全局页默认只读，组合判定改动需在编辑态
 gpage.combo_match_mode.setCurrentIndex(gpage.combo_match_mode.findData("all"))
 gpage._commit_current_rule()
 assert gpage.current_config()["rules"][0]["match_mode"] == "all"

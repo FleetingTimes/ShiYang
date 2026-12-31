@@ -38,7 +38,8 @@ class MainWindow(NavPaneMixin, QMainWindow):
     def __init__(self):
         super().__init__()
         self.setWindowTitle(APP_TITLE)
-        self.setFixedSize(860, 520)
+        # 520→560：左卡片「点击图片 / 执行脚本方案」新增独立行后需要的最低高度，避免底部行被裁
+        self.setFixedSize(860, 560)
         self.setStyleSheet(COMPACT_QSS)
         self.reconciled_orphans = config.reconcile_orphan_templates()
         config.ensure_user_profiles_initialized()
@@ -140,9 +141,13 @@ class MainWindow(NavPaneMixin, QMainWindow):
         if target is None:
             self.stacked.setCurrentWidget(self.wallpaper_page)
             return
-        # 离开脚本页自动上锁，防止误触修改
-        for page in self.pages.values():
-            if page is not target and page.is_edit_mode():
+        # 离开编辑页自动上锁并保存，防止误触修改（脚本页与全局页一致）
+        edit_pages = list(self.pages.values())
+        global_page = getattr(self, "global_detect_page", None)
+        if global_page is not None:
+            edit_pages.append(global_page)
+        for page in edit_pages:
+            if page is not target and getattr(page, "is_edit_mode", None) and page.is_edit_mode():
                 page.set_edit_mode(False, notify=False)
         if name in self.nav_buttons:
             self.nav_buttons[name].setChecked(True)
@@ -635,7 +640,11 @@ class MainWindow(NavPaneMixin, QMainWindow):
 
     def closeEvent(self, event):
         # 编辑模式下未点「完成编辑」直接关窗：先把编辑中的页面提交并落盘，避免静默丢失修改
-        for page in self.pages.values():
+        edit_pages = list(self.pages.values())
+        global_page = getattr(self, "global_detect_page", None)
+        if global_page is not None:
+            edit_pages.append(global_page)
+        for page in edit_pages:
             if getattr(page, "is_edit_mode", None) and page.is_edit_mode():
                 try:
                     page.set_edit_mode(False, notify=False)

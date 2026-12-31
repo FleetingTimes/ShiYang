@@ -174,6 +174,7 @@ p.spin_tpl_threshold.setValue(0.0)  # 跟随
 assert p.current_config()["rules"][0]["template_thresholds"] == {}
 
 gp = mw.global_detect_page
+gp.set_edit_mode(True)  # 全局页默认只读，阈值/偏移改动需先进入编辑态
 gp.template_names = ["noisy.png"]
 gp.template_thresholds = {}
 gp._refresh_template_cards(0)

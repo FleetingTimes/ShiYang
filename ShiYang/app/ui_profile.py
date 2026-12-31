@@ -278,11 +278,16 @@ class ProfilePage(_RuleEditorMixin, _ActionImageMixin, QWidget):
         row.setSpacing(4)
         row.addWidget(self.combo_action)
         row.addWidget(self.click_tools_box)
-        row.addWidget(self.click_image_tools_box)
         row.addWidget(self.key_box)
         row.addWidget(self.lbl_none_hint)
         row.addStretch(1)
         form.addRow("动作:", row)
+        # 「点击图片」的目标图工具独立成行：和动作下拉挤在一行会撑宽左卡片、挤窄右侧识别区
+        ci_tools_row = QHBoxLayout()
+        ci_tools_row.setContentsMargins(0, 0, 0, 0)
+        ci_tools_row.addWidget(self.click_image_tools_box, 0, Qt.AlignmentFlag.AlignLeft)
+        ci_tools_row.addStretch(1)
+        form.addRow(ci_tools_row)
         self._add_action_image_row(form)
 
         self._build_click_coord_row(form)
@@ -398,6 +403,7 @@ class ProfilePage(_RuleEditorMixin, _ActionImageMixin, QWidget):
         form2.setLabelAlignment(Qt.AlignmentFlag.AlignLeft)
 
         sub_match = QLabel("识别判定（本步骤所有识别图共用）")
+        sub_match.setWordWrap(True)
         theme.apply_role(sub_match, "section_title")
         form2.addRow(sub_match)
 
@@ -432,9 +438,20 @@ class ProfilePage(_RuleEditorMixin, _ActionImageMixin, QWidget):
         row.addWidget(self.spin_repeat)
         row.addWidget(QLabel("次"))
         row.addStretch(1)
+        form2.addRow(row)
+
+        self.spin_check_interval = QSpinBox()
+        self.spin_check_interval.setRange(0, 60000)
+        self.spin_check_interval.setValue(0)
+        self.spin_check_interval.setFixedWidth(56)
+        self.spin_check_interval.setToolTip("本步两次检查之间的间隔（ms），越小检查频率越高；0=跟随顶部全局间隔")
+        # 「检查上限」与「检查间隔」分两行排布：右侧卡片较窄，同排放不下会被裁剪隐藏
+        row = QHBoxLayout()
+        row.setSpacing(4)
         row.addWidget(QLabel("检查间隔"))
         row.addWidget(self.spin_check_interval)
         row.addWidget(QLabel("ms"))
+        row.addStretch(1)
         form2.addRow(row)
 
         self.combo_match_mode, self.btn_match_condition, self.lbl_match_summary, self.lbl_match_row = (
@@ -448,6 +465,7 @@ class ProfilePage(_RuleEditorMixin, _ActionImageMixin, QWidget):
         theme.apply_role(sep, "hint")
         form2.addRow(sep)
         sub_tpl = QLabel("识别图与限制区域（当前选中图）")
+        sub_tpl.setWordWrap(True)
         theme.apply_role(sub_tpl, "section_title")
         form2.addRow(sub_tpl)
 
@@ -482,6 +500,10 @@ class ProfilePage(_RuleEditorMixin, _ActionImageMixin, QWidget):
         row.addWidget(btn_cap_tpl)
         row.addWidget(btn_import_tpl)
         row.addWidget(btn_del_tpl)
+        row.addStretch(1)
+        form2.addRow(row)
+        row = QHBoxLayout()
+        row.setSpacing(4)
         row.addWidget(btn_folder)
         row.addWidget(btn_instant)
         row.addStretch(1)
@@ -502,9 +524,17 @@ class ProfilePage(_RuleEditorMixin, _ActionImageMixin, QWidget):
         row.setSpacing(3)
         row.addWidget(self.lbl_tpl_jump_name)
         row.addWidget(self.combo_tpl_jump)
-        row.addWidget(self.spin_tpl_threshold)
         row.addStretch(1)
         form2.addRow("图命中后:", row)
+
+        row = QHBoxLayout()
+        row.setSpacing(4)
+        row.addWidget(self.spin_tpl_threshold)
+        hint_tpl_thr = QLabel("0=跟随规则置信度")
+        theme.apply_role(hint_tpl_thr, "hint")
+        row.addWidget(hint_tpl_thr)
+        row.addStretch(1)
+        form2.addRow("单图阈值:", row)
 
         self.btn_cap_region = QPushButton("框选区域")
         self.btn_cap_region.clicked.connect(self.capture_limit_region)
@@ -522,7 +552,7 @@ class ProfilePage(_RuleEditorMixin, _ActionImageMixin, QWidget):
         row.addStretch(1)
         form2.addRow("限制区域:", row)
 
-        self.region_inputs = [_small_spin(self, width=40) for _ in range(4)]
+        self.region_inputs = [_small_spin(self, width=38) for _ in range(4)]
         for spin in self.region_inputs:
             spin.setToolTip("当前选中识别图的搜索范围；0 表示不限制该方向")
             spin.valueChanged.connect(self._on_tpl_region_changed)
@@ -647,7 +677,9 @@ class ProfilePage(_RuleEditorMixin, _ActionImageMixin, QWidget):
             return True
         if not enabled:
             self._commit_current_rule()
-            self.app_window.save_profile(self.name, self.current_config())
+            cfg = self.current_config()
+            self._sync_variants_from_config(cfg)
+            self.app_window.save_profile(self.name, cfg)
         self._editable = enabled
         self._apply_edit_mode()
         if notify:
@@ -796,9 +828,13 @@ class ProfilePage(_RuleEditorMixin, _ActionImageMixin, QWidget):
     def _build_run_profile_widgets(self, form):
         """「执行脚本方案」动作的目标脚本、参数方案、遍数、超时与异常策略控件"""
         self.run_profile_box = QWidget()
-        rp = QHBoxLayout(self.run_profile_box)
+        rp = QVBoxLayout(self.run_profile_box)
         rp.setContentsMargins(0, 0, 0, 0)
-        rp.setSpacing(4)
+        rp.setSpacing(3)
+        rp_target = QHBoxLayout()
+        rp_target.setSpacing(4)
+        rp_limit = QHBoxLayout()
+        rp_limit.setSpacing(4)
         self.combo_run_profile = QComboBox()
         self.combo_run_profile.setMinimumWidth(92)
         self.combo_run_profile.setToolTip("选择被调用的目标脚本")
@@ -815,15 +851,19 @@ class ProfilePage(_RuleEditorMixin, _ActionImageMixin, QWidget):
         self.spin_run_timeout = _small_spin(self, 3600000, 62)
         self.spin_run_timeout.setToolTip("子流程超时保护（ms）；0 = 不限时长")
         self.spin_run_timeout.valueChanged.connect(self._commit_current_rule)
-        rp.addWidget(QLabel("目标"))
-        rp.addWidget(self.combo_run_profile)
-        rp.addWidget(self.combo_run_variant)
-        rp.addWidget(QLabel("遍"))
-        rp.addWidget(self.spin_run_loops)
-        rp.addWidget(QLabel("超时"))
-        rp.addWidget(self.spin_run_timeout)
-        rp.addWidget(QLabel("ms"))
-        rp.addStretch(1)
+        rp_target.addWidget(QLabel("目标"))
+        rp_target.addWidget(self.combo_run_profile)
+        rp_target.addWidget(self.combo_run_variant)
+        rp_target.addStretch(1)
+        rp_limit.addWidget(QLabel("遍"))
+        rp_limit.addWidget(self.spin_run_loops)
+        rp_limit.addWidget(QLabel("超时"))
+        rp_limit.addWidget(self.spin_run_timeout)
+        rp_limit.addWidget(QLabel("ms"))
+        rp_limit.addStretch(1)
+        # 目标/方案与遍数/超时分两行，避免单行过宽把左卡片撑宽
+        rp.addLayout(rp_target)
+        rp.addLayout(rp_limit)
         form.addRow("子流程:", self.run_profile_box)
         self.lbl_run_profile = form.labelForField(self.run_profile_box)
 
@@ -887,7 +927,7 @@ class ProfilePage(_RuleEditorMixin, _ActionImageMixin, QWidget):
         self.combo_run_variant.blockSignals(False)
 
     def _on_run_profile_target_changed(self, *_args):
-        if not self._form_ready:
+        if not self._form_ready or not self._require_edit():
             return
         self._refresh_run_variant_combos()
         self._commit_current_rule()
@@ -940,14 +980,14 @@ class ProfilePage(_RuleEditorMixin, _ActionImageMixin, QWidget):
         target = self.template_jumps.get(name) if name else None
         pos = self.combo_tpl_jump.findData(target)
         self.combo_tpl_jump.setCurrentIndex(pos if pos >= 0 else 0)
-        self.combo_tpl_jump.setEnabled(bool(name))
+        self.combo_tpl_jump.setEnabled(bool(name) and self._require_edit())
         self.combo_tpl_jump.blockSignals(False)
         self._refresh_tpl_threshold()
         self._refresh_tpl_region()
         self._refresh_tpl_click()
 
     def _on_tpl_jump_changed(self):
-        if not self._form_ready:
+        if not self._form_ready or not self._require_edit():
             return
         idx = self._selected_template
         if not (0 <= idx < len(self.template_names)):
@@ -1118,7 +1158,12 @@ class ProfilePage(_RuleEditorMixin, _ActionImageMixin, QWidget):
         if not config.valid_variant_name(name) or name in self.variants:
             QMessageBox.warning(self, "名称不可用", "方案名需 1~30 字且不能与现有方案重名。")
             return
-        self.variants[name] = self.variants.pop(old)
+        # 基于当前界面值生成最新方案表再改名，避免用改名前的旧快照覆盖刚保存的修改
+        saved_cfg = self.current_config()
+        variants = copy.deepcopy(saved_cfg["variants"])
+        variants[name] = variants.pop(old)
+        self.variants = variants
+        self.active_variant = name
         self._apply_variant_config(name, save_current=False)
         changed = self.app_window.sync_run_profile_refs(rename_variant=(self.name, old, name))
         self.log(f"参数方案「{old}」已重命名为「{name}」"
@@ -1196,8 +1241,14 @@ class ProfilePage(_RuleEditorMixin, _ActionImageMixin, QWidget):
         cfg["active_variant"] = active
         return cfg
 
+    def _sync_variants_from_config(self, cfg: dict):
+        """保存动作后把内存方案表与刚保存的配置对齐，避免后续改名/切换用到旧快照"""
+        self.variants = copy.deepcopy(cfg["variants"])
+        self.active_variant = str(cfg.get("active_variant", "") or self.active_variant)
+
     def save_profile(self):
         cfg = self.current_config()
+        self._sync_variants_from_config(cfg)
         self.app_window.save_profile(self.name, cfg)
         self.log(f"本页配置已保存，共 {len(cfg['rules'])} 条规则")
 

@@ -59,13 +59,12 @@ app.processEvents()
 
 assert page.chk_repeat.text() == "检查上限"
 assert page.spin_pre_wait.buttonSymbols() == QAbstractSpinBox.ButtonSymbols.NoButtons
-# 检查上限与检查间隔位于同一 QHBoxLayout，且上限在左、间隔在右
-repeat_parent = page.spin_repeat.parentWidget()
-interval_parent = page.spin_check_interval.parentWidget()
-assert repeat_parent is interval_parent
-assert page.chk_repeat.parentWidget() is repeat_parent
-assert page.chk_repeat.geometry().x() < page.spin_check_interval.geometry().x()
-assert page.spin_repeat.geometry().x() < page.spin_check_interval.geometry().x()
+# 「检查上限」与「检查间隔」分两行排布：右侧卡片较窄，同排会被裁剪隐藏；两行都须完整可见
+assert page.chk_repeat.isVisible() and page.spin_repeat.isVisible()
+assert page.spin_check_interval.isVisible()
+assert page.spin_check_interval.parentWidget() is page.spin_repeat.parentWidget()
+assert page.spin_check_interval.y() > page.spin_repeat.y()
+assert page.spin_check_interval.geometry().right() <= page.spin_check_interval.parentWidget().width()
 
 page.spin_pre_wait.setValue(420)
 page.spin_repeat.setValue(7)
@@ -80,7 +79,7 @@ assert main.add_profile("新副本", "日常")
 new_page = main.pages["新副本"]
 assert new_page.spin_pre_wait.buttonSymbols() == QAbstractSpinBox.ButtonSymbols.NoButtons
 assert new_page.chk_repeat.text() == "检查上限"
-print("[PASS] 检查上限/检查间隔同行，识别前等待控件与新增副本一致")
+print("[PASS] 检查上限/检查间隔分两行显示且完整可见，识别前等待控件与新增副本一致")
 
 # --- 3. 执行器端到端：等待期间不消耗检查次数、不提前截图 ---
 clicks = []

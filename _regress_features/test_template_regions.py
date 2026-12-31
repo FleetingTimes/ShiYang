@@ -192,6 +192,7 @@ g.load_config(config.normalize_global_detect({
     "enabled": True, "cooldown_ms": 800,
     "rules": [{"templates": ["b.png"], "threshold": 0.90, "template_regions": {"b.png": REGION_B}}],
 }))
+g.set_edit_mode(True)  # 全局页默认只读，限制区域改动需在编辑态
 assert [s.value() for s in g.region_inputs] == REGION_B
 g.region_inputs[1].setValue(80)
 assert g.rules[0]["template_regions"]["b.png"] == [110, 80, 60, 50]

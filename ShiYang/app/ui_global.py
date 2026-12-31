@@ -52,6 +52,8 @@ class GlobalDetectPage(_RuleEditorMixin, _ActionImageMixin, QWidget):
 
     def __init__(self, cfg: dict, app_window, parent=None):
         super().__init__(parent)
+        self._editable = False  # 默认只读，防误触；点「编辑」后解锁全局规则修改
+        self._edit_controls = []
         self.cfg = config.normalize_global_detect(cfg)
         self.rules = copy.deepcopy(self.cfg["rules"])
         self.app_window = app_window
@@ -87,6 +89,8 @@ class GlobalDetectPage(_RuleEditorMixin, _ActionImageMixin, QWidget):
         title = QLabel("全局")
         theme.apply_role(title, "page_title")
         row.addWidget(title)
+        self.lbl_readonly_badge = StatusBadge("只读", "readonly")
+        row.addWidget(self.lbl_readonly_badge)
         self.lbl_bind = QLabel("窗口：未绑定")
         self.lbl_bind.setMaximumWidth(170)
         theme.apply_role(self.lbl_bind, "muted")
@@ -107,6 +111,14 @@ class GlobalDetectPage(_RuleEditorMixin, _ActionImageMixin, QWidget):
         self.spin_cooldown.setSuffix("ms")
         self.spin_cooldown.setToolTip("全局动作执行完成后的冷却时间，期间不检测全局，防同一次弹窗连续触发")
         row.addWidget(self.spin_cooldown)
+        self.btn_edit_mode = QPushButton("编辑")
+        self.btn_edit_mode.setObjectName("EditModeBtn")
+        self.btn_edit_mode.setCheckable(True)
+        self.btn_edit_mode.setToolTip(
+            "默认只读防误触；点「编辑」后解锁全局规则与参数修改，离开页面或关闭程序时自动上锁并保存"
+        )
+        self.btn_edit_mode.clicked.connect(self.toggle_edit_mode)
+        row.addWidget(self.btn_edit_mode)
         layout.addLayout(row)
 
         bar = QFrame()
@@ -130,16 +142,17 @@ class GlobalDetectPage(_RuleEditorMixin, _ActionImageMixin, QWidget):
         strip_scroll.setWidget(strip_host)
         self.rule_list.currentRowChanged.connect(self.on_rule_selected)
         bar_lay.addWidget(strip_scroll, 1)
-        btn_add = QPushButton("＋")
-        btn_add.setFixedWidth(26)
-        btn_add.setToolTip("新增全局规则（按顺序匹配，第一条命中即执行）")
-        btn_add.clicked.connect(self.add_rule)
-        bar_lay.addWidget(btn_add)
-        btn_del = QPushButton("－")
-        btn_del.setFixedWidth(26)
-        btn_del.setToolTip("删除选中全局规则")
-        btn_del.clicked.connect(self.remove_rule)
-        bar_lay.addWidget(btn_del)
+        self._rule_edit_buttons = []
+        for text, fn, tip in (
+            ("＋", self.add_rule, "新增全局规则（按顺序匹配，第一条命中即执行）"),
+            ("－", self.remove_rule, "删除选中全局规则"),
+        ):
+            btn = QPushButton(text)
+            btn.setFixedWidth(26)
+            btn.setToolTip(tip)
+            btn.clicked.connect(fn)
+            bar_lay.addWidget(btn)
+            self._rule_edit_buttons.append(btn)
         layout.addWidget(bar)
 
         mid = QHBoxLayout()
@@ -225,11 +238,15 @@ class GlobalDetectPage(_RuleEditorMixin, _ActionImageMixin, QWidget):
         row.setSpacing(4)
         row.addWidget(self.combo_action)
         row.addWidget(self.click_tools_box)
-        row.addWidget(self.click_image_tools_box)
         row.addWidget(self.key_box)
         row.addStretch(1)
         form.addRow("动作:", row)
-        self._add_action_image_row(form)
+        # 「点击图片」的目标图工具独立成行：和动作下拉挤在一行会撑宽左卡片、挤窄右侧识别区
+        ci_tools_row = QHBoxLayout()
+        ci_tools_row.setContentsMargins(0, 0, 0, 0)
+        ci_tools_row.addWidget(self.click_image_tools_box, 0, Qt.AlignmentFlag.AlignLeft)
+        ci_tools_row.addStretch(1)
+        form.addRow(ci_tools_row)
         self._add_action_image_row(form)
 
         self._build_click_coord_row(form)
@@ -322,6 +339,7 @@ class GlobalDetectPage(_RuleEditorMixin, _ActionImageMixin, QWidget):
         form2.setLabelAlignment(Qt.AlignmentFlag.AlignLeft)
 
         sub_match = QLabel("识别判定（本条规则所有识别图共用）")
+        sub_match.setWordWrap(True)
         theme.apply_role(sub_match, "section_title")
         form2.addRow(sub_match)
         self.combo_match_mode, self.btn_match_condition, self.lbl_match_summary, self.lbl_match_row = (
@@ -335,6 +353,7 @@ class GlobalDetectPage(_RuleEditorMixin, _ActionImageMixin, QWidget):
         theme.apply_role(sep, "hint")
         form2.addRow(sep)
         sub_tpl = QLabel("识别图与限制区域（当前选中图）")
+        sub_tpl.setWordWrap(True)
         theme.apply_role(sub_tpl, "section_title")
         form2.addRow(sub_tpl)
 
@@ -369,6 +388,10 @@ class GlobalDetectPage(_RuleEditorMixin, _ActionImageMixin, QWidget):
         row.addWidget(btn_cap_tpl)
         row.addWidget(btn_import_tpl)
         row.addWidget(btn_del_tpl)
+        row.addStretch(1)
+        form2.addRow(row)
+        row = QHBoxLayout()
+        row.setSpacing(4)
         row.addWidget(btn_folder)
         row.addWidget(btn_instant)
         row.addStretch(1)
@@ -379,9 +402,11 @@ class GlobalDetectPage(_RuleEditorMixin, _ActionImageMixin, QWidget):
         row = QHBoxLayout()
         row.setSpacing(4)
         row.addWidget(self.spin_tpl_threshold)
+        hint_tpl_thr = QLabel("0=跟随规则置信度")
+        theme.apply_role(hint_tpl_thr, "hint")
+        row.addWidget(hint_tpl_thr)
         row.addStretch(1)
-        row.addWidget(QLabel("选中图独立阈值；跟随=用规则置信度"))
-        form2.addRow("图阈值:", row)
+        form2.addRow("单图阈值:", row)
 
         self.btn_cap_region = QPushButton("框选区域")
         self.btn_cap_region.clicked.connect(self.capture_limit_region)
@@ -399,7 +424,7 @@ class GlobalDetectPage(_RuleEditorMixin, _ActionImageMixin, QWidget):
         row.addStretch(1)
         form2.addRow("限制区域:", row)
 
-        self.region_inputs = [_small_spin(self, width=40) for _ in range(4)]
+        self.region_inputs = [_small_spin(self, width=38) for _ in range(4)]
         for spin in self.region_inputs:
             spin.setToolTip("当前选中识别图的搜索范围；0 表示不限制该方向")
             spin.valueChanged.connect(self._on_tpl_region_changed)
@@ -426,6 +451,8 @@ class GlobalDetectPage(_RuleEditorMixin, _ActionImageMixin, QWidget):
         lbl_rec_hint.setWordWrap(True)
         right.addWidget(lbl_rec_hint)
 
+        self.card_action = card_action
+        self.card_recognize = card_recognize
         mid.addWidget(card_action, 330)
         mid.addWidget(card_recognize, 370)
         layout.addLayout(mid, 1)
@@ -447,6 +474,83 @@ class GlobalDetectPage(_RuleEditorMixin, _ActionImageMixin, QWidget):
         self.log_view.setMaximumHeight(74)
         layout.addWidget(self.log_view)
         _hide_spin_buttons(self)
+        self._collect_edit_controls(card_action, card_recognize)
+        self._apply_edit_mode()
+
+    def _collect_edit_controls(self, card_action, card_recognize):
+        controls = []
+        for root in (card_action, card_recognize):
+            for w in root.findChildren(QWidget):
+                if isinstance(w, (QAbstractButton, QLineEdit, QAbstractSpinBox, QComboBox)):
+                    if not w.property("browse_only") and not w.property("edit_only"):
+                        controls.append(w)
+        controls += [self.chk_enabled, self.spin_cooldown]
+        controls += list(self._rule_edit_buttons)
+        seen, unique = set(), []
+        for w in controls:
+            if id(w) not in seen:
+                seen.add(id(w))
+                unique.append(w)
+        self._edit_controls = unique
+
+    def is_edit_mode(self) -> bool:
+        return bool(self._editable)
+
+    def set_edit_mode(self, enabled: bool, notify: bool = True) -> bool:
+        enabled = bool(enabled)
+        if enabled == self._editable:
+            return True
+        if not enabled:
+            self._commit_current_rule()
+            self.app_window.save_global_detect(self.current_config())
+        self._editable = enabled
+        self._apply_edit_mode()
+        if notify:
+            self.log(
+                "已进入全局编辑模式，修改会在点「完成编辑」、离开本页或关闭程序时保存"
+                if enabled else "已退出全局编辑模式（只读），配置已保存"
+            )
+        return True
+
+    def toggle_edit_mode(self):
+        self.set_edit_mode(not self._editable)
+
+    def _require_edit(self) -> bool:
+        return bool(self._editable)
+
+    def _can_commit_rule(self) -> bool:
+        return bool(self._editable and super()._can_commit_rule())
+
+    def _apply_edit_mode(self):
+        editable = self._editable
+        self.btn_edit_mode.blockSignals(True)
+        self.btn_edit_mode.setChecked(editable)
+        self.btn_edit_mode.setText("完成编辑" if editable else "编辑")
+        self.btn_edit_mode.blockSignals(False)
+        self.lbl_readonly_badge.setText("编辑中" if editable else "只读")
+        self.lbl_readonly_badge.set_state("editing" if editable else "readonly")
+        for card in (self.card_action, self.card_recognize):
+            card.setProperty("readonly", not editable)
+            card.style().unpolish(card)
+            card.style().polish(card)
+        for w in getattr(self, "_edit_controls", []):
+            w.setEnabled(editable)
+        if hasattr(self, "tpl_cards_layout"):
+            for i in range(self.tpl_cards_layout.count()):
+                card = self.tpl_cards_layout.itemAt(i).widget()
+                if card is None:
+                    continue
+                btn = card.findChild(QPushButton)
+                if btn is not None and btn.property("edit_only"):
+                    btn.setVisible(editable)
+        self._update_action_fields(skip_commit=True)
+
+    def _refresh_template_card_extras(self, card, name: str):
+        if name in self.template_thresholds:
+            card.setToolTip(f"{name}\n独立阈值：{self.template_thresholds[name]:.2f}")
+        del_btn = card.findChild(QPushButton)
+        if del_btn is not None and del_btn.property("edit_only"):
+            del_btn.setVisible(self._editable)
 
     # --- 公共规则编辑基类钩子 ---
     def _load_extra_rule_fields(self, rule: dict):
@@ -500,6 +604,8 @@ class GlobalDetectPage(_RuleEditorMixin, _ActionImageMixin, QWidget):
         self._form_ready = True
 
     def add_rule(self):
+        if not self._require_edit():
+            return
         self._commit_current_rule()
         rule = config.new_global_rule(f"全局处理{len(self.rules) + 1}")
         self.rules.append(rule)
@@ -507,7 +613,7 @@ class GlobalDetectPage(_RuleEditorMixin, _ActionImageMixin, QWidget):
         self._load_rule_to_form(rule)
 
     def remove_rule(self):
-        if not (0 <= self._current_index < len(self.rules)):
+        if not self._require_edit() or not (0 <= self._current_index < len(self.rules)):
             return
         removed = self.rules.pop(self._current_index)
         self._refresh_rule_list()
@@ -542,6 +648,7 @@ class GlobalDetectPage(_RuleEditorMixin, _ActionImageMixin, QWidget):
         self._refresh_rule_list(0 if self.rules else -1)
         if self.rules:
             self._load_rule_to_form(self.rules[0])
+        self._apply_edit_mode()
         self.set_running_state()
 
 

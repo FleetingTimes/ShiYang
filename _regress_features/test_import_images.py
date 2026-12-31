@@ -136,6 +136,7 @@ print("[PASS] 动作目标图从文件选择并复制进模板目录")
 
 # --- 7. 全局页同样支持 ---
 gpage = main.global_detect_page
+gpage.set_edit_mode(True)  # 全局页默认只读，确认编辑态下同样支持从文件选择
 gdir = APP_ROOT / "assets" / "templates" / config.GLOBAL_TEMPLATE_DIR
 gdir.mkdir(parents=True, exist_ok=True)
 g_import_btns = [
