@@ -23,7 +23,8 @@ SetupIconFile=assets\app_icon.ico
 UninstallDisplayIcon={app}\ShiYang.exe
 
 [Languages]
-Name: "chinese"; MessagesFile: "compiler:Languages\ChineseSimplified.isl"
+; 简体中文语言文件随仓库携带（来自 Inno Setup 官方 Unofficial 翻译），不依赖本机安装 Languages 目录
+Name: "chinese"; MessagesFile: "ChineseSimplified.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "创建桌面快捷方式"; GroupDescription: "附加图标:"

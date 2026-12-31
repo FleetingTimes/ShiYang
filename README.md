@@ -81,7 +81,7 @@ cd ShiYang
 build_portable.bat
 ```
 
-生成标准安装包：先运行上面的 `build_portable.bat` 得到 `dist\ShiYang\`，再用 **Inno Setup 6** 编译 `ShiYang\installer.iss`。安装包版本通过 `GetFileVersion("dist\ShiYang\ShiYang.exe")` 自动读取，**无需手动改版本号**。
+生成标准安装包：先运行上面的 `build_portable.bat` 得到 `dist\ShiYang\`，再用 **Inno Setup 6** 在 `ShiYang\` 下编译 `installer.iss`（简体中文语言文件 `ChineseSimplified.isl` 已随仓库携带，无需额外安装语言包），产物输出到 `ShiYang\output\ShiYang_Setup_<版本>.exe`。安装包版本通过 `GetFileVersion("dist\ShiYang\ShiYang.exe")` 自动读取，**无需手动改版本号**。
 
 版本号统一维护在 `ShiYang\app\version.py` 的 `APP_VERSION`，标题栏、exe 版本资源与安装包版本均由它派生。
 

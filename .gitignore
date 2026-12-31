@@ -18,6 +18,7 @@ _regress_features/**/*.bmp
 # --- 构建产物与本地缓存 ---
 dist/
 build/
+output/
 build_v*/
 dist_v*/
 *.spec.bak
