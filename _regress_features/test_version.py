@@ -23,7 +23,7 @@ from app import ui, version  # noqa: E402
 assert re.fullmatch(r"\d+\.\d+\.\d+", version.APP_VERSION), version.APP_VERSION
 assert version.window_title() == f"{version.APP_NAME} {version.APP_VERSION}"
 assert ui.APP_TITLE == version.window_title()
-assert version.APP_VERSION == "2.0.26", version.APP_VERSION
+assert version.APP_VERSION == "2.0.27", version.APP_VERSION
 assert version.APP_AUTHOR == "LinAA" and version.APP_PUBLISHER == version.APP_AUTHOR
 assert re.fullmatch(r"\d{4}-\d{2}-\d{2}", version.APP_BUILD_DATE), version.APP_BUILD_DATE
 assert all(getattr(version, k) for k in ("APP_INTRO", "APP_ENVIRONMENT", "APP_DISCLAIMER"))

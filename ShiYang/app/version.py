@@ -6,9 +6,9 @@
 from pathlib import Path
 
 APP_NAME = "ShiYang"
-APP_VERSION = "2.0.26"
+APP_VERSION = "2.0.27"
 APP_AUTHOR = "LinAA"
-APP_BUILD_DATE = "2026-12-31"
+APP_BUILD_DATE = "2027-01-01"
 APP_PUBLISHER = APP_AUTHOR
 APP_DESCRIPTION = "ShiYang 免安装便携版 · 本地图像识别自动化工具"
 APP_INTRO = (
